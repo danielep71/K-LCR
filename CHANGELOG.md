@@ -160,8 +160,9 @@ Liquidity Coverage Ratio that nothing validates.
   after; a development synchronization exports the workbook's modules and
   writes `candidate.txt` (commit, clean working tree, manifest fingerprint);
   `tools/check_excel_run.py` checks the folder against the commit and ends
-  `PASS`, `FAIL` or `NOT_RUN`. INSTALLATION.md describes the procedure. No
-  run has been recorded: the recorder has not been compiled or run in Excel,
+  `PASS`, `FAIL` or `NOT_RUN`. INSTALLATION.md describes the procedure, and
+  `tools/Run-KLCR-ExcelEvidence.ps1` runs it unattended with one command
+  (#218). No run has been recorded: the recorder has not been compiled or run in Excel,
   and its checks are tested on synthetic folders only.
 
 ### Validation

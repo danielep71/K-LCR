@@ -106,6 +106,14 @@ what each finding means are in
 python tools/check_excel_run.py test-results/excel-run --commit <commit>
 ```
 
+`Run-KLCR-ExcelEvidence.ps1` (or `Run-KLCR-ExcelEvidence.cmd`, which runs it
+with `-AllowVbomAccess`) records the whole run unattended on Windows Excel:
+two synchronizations, the compile through the VBE, the harness run,
+`host.txt` from what it observed and the check, each Excel step under a time
+limit that stops Excel instead of waiting on a dialog
+([INSTALLATION.md](../INSTALLATION.md#unattended-run)). No test runs it: it
+needs Windows Excel, and it has not been run on a host (#218).
+
 It is not a gate of `check.py`: it needs a recorded run, and none has been
 recorded (#15). `test_check_excel_run.py`, in `tool-tests`, checks it on a
 complete synthetic folder and on one change per rule; those logs are written

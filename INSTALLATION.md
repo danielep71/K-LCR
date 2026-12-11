@@ -262,6 +262,41 @@ ending each of its four modes as documented. It needs no self-hosted runner
 and no change to the macro-security level beyond the
 [Excel prerequisites](#-excel-prerequisites).
 
+<a id="unattended-run"></a>
+
+### Unattended, with one command
+
+From a clean checkout of the candidate (`git switch --detach <commit>`),
+with Excel closed, double-click `tools\Run-KLCR-ExcelEvidence.cmd`, or run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Run-KLCR-ExcelEvidence.ps1 -AllowVbomAccess
+```
+
+It does steps 1 to 6 below without a prompt, a dialog or a file written by
+hand:
+
+- it builds the workbook from the template and synchronizes it a second time
+  (the round trip of #14);
+- in its own Excel instance, with macros enabled for that instance only, it
+  compiles the VBA project with the VBE's **Debug > Compile** command and
+  runs `SaveHarnessEvidence`;
+- it writes `host.txt` from what it observed: the Windows build from the
+  registry, the project's references and the compile result;
+- it closes Excel without saving and runs `check_excel_run.py`.
+
+`-AllowVbomAccess` turns on *Trust access to the VBA project object model*
+for the run and restores the previous value afterwards, also on failure;
+without it the setting must already be on, and a policy value wins over
+both. Each Excel step has a limit (`-TimeoutSeconds`, default 600): a dialog
+that would block the run, such as a compile error, ends that step with a
+recorded failure, and Excel is stopped. The report is saved as
+`test-results\excel-run-report.txt`, and the launcher opens it. The exit code
+is the check's (0 `PASS`, 1 `FAIL`, 2 `NOT_RUN`), or 1 when a step failed
+before it. Then do step 7. The script has not been run on a host (#218).
+
+### Step by step
+
 1. **Fix the candidate.** In a clone with no local changes
    (`git status --short` prints nothing), run `git switch --detach <commit>`,
    then `git rev-parse HEAD` for the full SHA.
@@ -353,5 +388,6 @@ code. `check_excel_run.py` reads only the folder and the commit:
 Each mode is reported apart: `PASS` when it ended as required, `FAIL` when it
 did not, `NOT_RUN` when its log is missing or the harness refused its start.
 The check cannot see Excel: the compile result, the references and the
-Windows build are the runner's own record. A `PASS` says the evidence is
+Windows build are the runner's own record, written by hand or by
+`Run-KLCR-ExcelEvidence.ps1`. A `PASS` says the evidence is
 consistent with the commit; it validates no LCR calculation.

@@ -62,7 +62,8 @@ Attribute VB_Name = "TEST_LCR_Excel_Evidence"
     'or by hand before the run.
         Private Const CANDIDATE_FILE        As String = "candidate.txt"
     'The files this recorder writes; host.txt is written after the run, by
-    'hand. An earlier run's files are removed first.
+    'hand or by tools/Run-KLCR-ExcelEvidence.ps1. An earlier run's files are
+    'removed first.
         Private Const OUTPUT_FILES          As String = _
             "normal.log|injected.log|skipped.log|cleanup.log|verification.txt|" & _
             "environment.txt|host-state.txt|host.txt"
