@@ -12,8 +12,8 @@ The project's VBA is the [prototype workbook](PROTOTYPE.md), which keeps its
 own layout and names until it is refactored, and the
 [neutral test harness](methodology/TEST_HARNESS.md); there is no validated
 workbook yet. The names and layers below are the target of that refactoring.
-The [static checks](#-static-checks) enforce the mechanical rules; the Excel
-run in #15 is still pending.
+The [static checks](#-static-checks) enforce the mechanical rules; the first
+Excel run is recorded in #15.
 
 ## 🏷️ Naming and component boundaries
 
@@ -120,7 +120,7 @@ repository source convention for exported VBA (`ChrW` for deliberate
 non-ASCII characters); do not configure a Git working-tree encoding or
 assume VBE code-page behavior has already been demonstrated. A real export,
 import, compile and byte/semantic round trip on the selected host is required
-in #14/#15 before claiming support. `.frm` and `.frx` remain paired and
+before claiming support; #14 and #15 recorded one on 2026-12-11. `.frm` and `.frx` remain paired and
 the latter binary. Workbook/sheet document modules cannot be imported as
 ordinary standard modules; map them to the corresponding host components.
 

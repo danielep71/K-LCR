@@ -30,8 +30,9 @@ Attribute VB_Name = "TEST_LCR_Examples"
 '   compares it with the one the mode requires.
 '
 ' STATUS
-'   Source only. It has not been compiled or run in Excel: the host run is
-'   #14 and #15. The case and assertion counts below are checked against the
+'   Compiled and run in Excel (Microsoft 365, 64-bit) on 2026-12-11 at
+'   315c898, each mode ending as required (#15). The case and assertion
+'   counts below are checked against the
 '   source by tools/test_vba_harness.py, without Excel.
 '
 ' UPDATED
