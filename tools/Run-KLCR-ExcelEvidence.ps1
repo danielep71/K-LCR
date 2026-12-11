@@ -192,6 +192,9 @@ function Invoke-Sync {
         "-IncludeSheets", "-EvidenceDir", $evidencePath, "-ExcelProcessIdFile", $idFile) + $Arguments
     $line = ConvertTo-ArgumentLine -Arguments $all
     $process = Start-Process -FilePath "powershell.exe" -ArgumentList $line -NoNewWindow -PassThru
+    # Windows PowerShell 5.1 leaves ExitCode empty unless the handle is read
+    # before the wait; the wait without a limit then completes it.
+    $null = $process.Handle
     if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         # Stopping the synchronization's PowerShell process skips the cleanup
         # that would close its Excel instances, so they are stopped here.
@@ -206,8 +209,13 @@ function Invoke-Sync {
         }
         throw "The synchronization did not finish within $TimeoutSeconds s; the Excel instances it started were stopped."
     }
-    if ($process.ExitCode -ne 0) {
-        throw "The synchronization failed with exit code $($process.ExitCode)."
+    $process.WaitForExit()
+    $code = $process.ExitCode
+    if ($null -eq $code) {
+        throw "The synchronization ended, but its exit code could not be read."
+    }
+    if ($code -ne 0) {
+        throw "The synchronization failed with exit code $code."
     }
 }
 
