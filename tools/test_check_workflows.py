@@ -10,7 +10,9 @@ import re
 import shutil
 import tempfile
 import unittest
+import urllib.error
 from collections.abc import Callable
+from email.message import Message
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -193,6 +195,11 @@ class WorkflowInvariantTests(unittest.TestCase):
 
     def test_milestones_events(self) -> None:
         self.repo.on("pr-milestones.yml")["pull_request"] = None
+        self.assertFinding("pr-milestones.yml: events changed")
+
+    def test_milestones_pull_request_target_is_refused(self) -> None:
+        on = self.repo.on("pr-milestones.yml")
+        on["pull_request_target"] = on.pop("pull_request")
         self.assertFinding("pr-milestones.yml: events changed")
 
     def test_milestones_workflow_permissions(self) -> None:
@@ -379,12 +386,16 @@ class FakeGitHub:
             self.items[number] = {"number": number, "milestone": milestone}
         self.patched: list[int] = []
         self.pages: list[int] = []
+        # The HTTP status a PATCH fails with (403 for a read-only token), or None.
+        self.patch_error: int | None = None
 
     def __call__(self, method: str, path: str, data: Any = None) -> Any:
         item = re.fullmatch(rf"/repos/{REPOSITORY}/issues/(\d+)", path)
         if item:
             number = int(item.group(1))
             if method == "PATCH":
+                if self.patch_error is not None:
+                    raise urllib.error.HTTPError(path, self.patch_error, "refused", Message(), None)
                 self.patched.append(number)
                 self.items[number].update(data)
             return copy.deepcopy(self.items[number])
@@ -438,6 +449,24 @@ class MilestoneScriptTests(unittest.TestCase):
         self.assertTrue(any(n > 200 for n in api.patched), "the third page was not cleared")
         self.assertTrue(all(value is None for value in api.milestones(pulls=True).values()))
         self.assertEqual(api.milestones(pulls=False), issues)
+
+    def test_read_only_token_leaves_the_pull_request_to_the_nightly_run(self) -> None:
+        api = FakeGitHub({5: {"number": 2}}, {})
+        api.patch_error = 403
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.script(api, REPOSITORY, {"number": 5, "pull_request": {}})
+        self.assertIn("the nightly run removes its milestone", printed.getvalue())
+        self.assertEqual(api.milestones(pulls=True), {5: {"number": 2}})
+
+    def test_other_api_errors_still_fail(self) -> None:
+        api = FakeGitHub({5: {"number": 2}}, {})
+        api.patch_error = 500
+        with self.assertRaises(urllib.error.HTTPError):
+            self.reconcile(api, REPOSITORY, {"number": 5, "pull_request": {}})
+        api.patch_error = 403
+        with self.assertRaises(urllib.error.HTTPError):
+            self.reconcile(api, REPOSITORY, {"schedule": "17 3 * * *"})
 
     def test_issue_number_is_refused(self) -> None:
         api = FakeGitHub({5: {"number": 2}}, {9: {"number": 2}})

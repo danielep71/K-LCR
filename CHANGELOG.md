@@ -70,7 +70,9 @@ Liquidity Coverage Ratio that nothing validates.
 - Governance: `release/0.1.0` as the development branch, task, integration
   and synchronization pull requests, the label catalogue and issue forms
   with priorities, milestones, start dates and target end dates checked by
-  Issue triage (#2, #8, #56, #70, #107, #205). An unchanged sync pull
+  Issue triage (#2, #8, #56, #70, #107, #205). *Keep milestones issue-only*
+  runs on `pull_request`, since GitHub restricts `pull_request_target` on
+  public repositories by default (#225). An unchanged sync pull
   request, whose head is the integration's merge commit, needs CI and names
   the integration's review instead of a new one (#199).
 - Scope and architecture for an Excel VBA engine with separate EU and Basel

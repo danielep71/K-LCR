@@ -62,9 +62,10 @@ live labels; label sync writes labels only on trusted `main` events and is
 validation-only for pull requests. Actions are pinned to full commit SHAs,
 checkouts do not persist credentials, and the Python quality tools are
 installed from hash-locked requirements. Keep milestones issue-only runs on
-`pull_request_target` with `pull-requests: write` in its single job and no
-other permission; it executes only its inline script from the default branch
-and never checks out pull request contents. CodeQL code scanning runs as
+`pull_request` with `pull-requests: write` in its single job and no other
+permission; it executes only its inline script and never checks out pull
+request contents. GitHub gives the run of a pull request from a fork or from
+Dependabot a read-only token, so such a run changes nothing. CodeQL code scanning runs as
 GitHub's default setup, with no workflow file in the repository. Dependabot
 security updates open pull requests against `main`, reviewed like any other
 change. The Traffic history workflow ([TRAFFIC.md](docs/TRAFFIC.md)) is opt-in

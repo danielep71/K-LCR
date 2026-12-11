@@ -210,11 +210,13 @@ Labels do not assign priorities or milestones automatically.
 - Issue triage checks assignee, priority, an open milestone with a due
   date, the target end date, catalogue membership and dependency status.
 - Keep milestones issue-only removes a milestone from any pull request. It
-  runs on pull request events through `pull_request_target`, which always
-  uses the default-branch copy of the workflow, daily at 03:17 UTC, and on
-  manual dispatch or a change of the workflow on the default branch. It never
-  checks out or runs pull request contents; only its job can write pull
-  requests.
+  runs on pull request events through `pull_request`, daily at 03:17 UTC,
+  and on manual dispatch or a change of the workflow on the default branch.
+  A pull request from a fork or from Dependabot gets a read-only token, so
+  its milestone is removed by the daily run. GitHub restricts
+  `pull_request_target` on public repositories by default, and this
+  repository does not use it. The workflow never checks out or runs pull
+  request contents; only its job can write pull requests.
 
 ## 🧪 Local validation
 
