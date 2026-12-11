@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths: [.github/workflows/pr-milestones.yml]
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, edited, milestoned]
   schedule:
     - cron: "17 3 * * *"
@@ -19,10 +19,12 @@ concurrency:
 jobs:
   reconcile:
     name: Remove PR milestone assignments
-    # PR events and the schedule always run the trusted copy of this workflow;
-    # a manual dispatch or push runs only from the default branch.
+    # A pull request event runs the copy of this workflow in the pull request;
+    # GitHub gives a fork's or Dependabot's run a read-only token, and the
+    # nightly run clears those. A manual dispatch or push runs only from the
+    # default branch.
     if: >-
-      github.event_name == 'pull_request_target' ||
+      github.event_name == 'pull_request' ||
       github.event_name == 'schedule' ||
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
@@ -39,6 +41,7 @@ jobs:
           import json
           import os
           from pathlib import Path
+          from urllib.error import HTTPError
           from urllib.request import Request, urlopen
 
           def reconcile(request, repository, event):
@@ -54,7 +57,14 @@ jobs:
                       print(f"Removed milestone from PR #{number}")
 
               if "pull_request" in event:
-                  clear(int(event["number"]))
+                  try:
+                      clear(int(event["number"]))
+                  except HTTPError as error:
+                      # A fork's or Dependabot's run has a read-only token.
+                      if error.code != 403:
+                          raise
+                      print(f"PR #{event['number']}: this run cannot change the pull request; "
+                            "the nightly run removes its milestone")
                   return
               # Traverse the full unfiltered PR collection so mutations cannot
               # shift pagination. This includes closed and merged PRs and bots.
