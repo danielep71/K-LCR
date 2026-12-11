@@ -11,8 +11,9 @@ canonical calculation source.
   with CRLF for Windows desktop Excel. `.frx` companions and Office packages
   are binary. Documentation, configuration, Python and JavaScript check out
   with LF. `.editorconfig` guides editors; `.gitattributes` controls Git.
-- No VBA encoding conversion is configured. The VBE export code page and
-  import behavior need a real supported-host round trip under #14/#15. The
+- No VBA encoding conversion is configured. A supported-host round trip of
+  the ASCII sources passed on 2026-12-11 (#14, #15): the modules exported
+  back equal the commit's files. The
   ASCII-only repository convention in [VBA house style](VBA_HOUSE_STYLE.md)
   is a source-authoring rule, not a validated VBE encoding or code-page claim.
 - Ignore generated workbooks, reports, caches, secrets and workstation files.
@@ -51,4 +52,4 @@ For a new `.gitattributes` policy, inspect `git add --renormalize .` and
 Whitespace gates must read index/commit bytes (for example `git show HEAD:path`),
 not flag the CRLF working-tree bytes imposed by `eol=crlf`. Both a clean
 checkout and an unchanged export/import round trip are needed before claiming
-supported host behavior. The host round trip is tracked in #14/#15.
+supported host behavior. The host round trip is recorded in #14 and #15.

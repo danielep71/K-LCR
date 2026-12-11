@@ -48,7 +48,7 @@ The Python 3.12 (or later) launcher that runs check_excel_run.py. Default:
 Requirements: Windows desktop Excel 64-bit, Git and Python 3.12 or later on
 the PATH, a clean checkout of the candidate commit. It writes only under
 test-results\, which Git ignores, and, with -AllowVbomAccess, the one
-registry value above. It has not been run on a host.
+registry value above. It recorded the run of 2026-12-11 (#15).
 
 Exit codes: 0 the evidence passed the check; 1 the check failed, or a step
 failed before it; 2 the check could not run or found no output of a run.

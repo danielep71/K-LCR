@@ -1,6 +1,6 @@
 # 🧪 VBA test harness
 
-**Neutral · Deterministic · Source only, not yet run in Excel**
+**Neutral · Deterministic · Run in Excel on 2026-12-11**
 
 The harness runs the VBA test suites of K-LCR and writes a complete,
 line-based log of each run. It is **neutral**: it holds no regulatory rule and
@@ -9,16 +9,14 @@ a suite that uses it behaves the same in any host. It proves infrastructure
 only; a green run of its example suite says nothing about a Liquidity Coverage
 Ratio.
 
-**Status.** The two modules below are source text. They have been read by the
+**Status.** The two modules below are read by the
 [static checks](../VBA_HOUSE_STYLE.md#-static-checks) and by
 `tools/test_vba_harness.py`, and listed in the development workbook of
-`tools/vba-projects.json`; in LibreOffice they have only been imported into
-that workbook by `tools/build_xlsm.py`, never run. They have **not been
-compiled or run in Excel**. The first import, compile and run on a supported host is
-planned in #14 and #15, recorded as
-[host evidence](../../INSTALLATION.md#-recording-host-evidence); until then,
-every statement here about how a run ends is what the source says it does,
-not an observation.
+`tools/vba-projects.json`. On 2026-12-11, at `315c898`, they were imported,
+compiled and run in Microsoft Excel 16.0, 64-bit, on Windows 11: each of the
+four modes below ended as the table says, and `VerifyExampleModes` reported
+`VERIFICATION=PASS; modes=4; deviations=0`
+([recorded run](https://github.com/danielep71/K-LCR/issues/15#issuecomment-7623271622), #15). Other Excel builds are not tested.
 
 ## Modules
 
@@ -98,15 +96,16 @@ already required, every start is refused, the verification reports the
 deviations and leaves that state as it found it: the manual check of the host
 state that `ResetTests` stands for is never bypassed.
 
-To run the suite in Excel (planned, #14 and #15), build a development workbook
-with `tools/Sync-KLCR-VBA.ps1` (not yet run on a host) or import the two
+To run the suite in Excel, build a development workbook
+with `tools/Sync-KLCR-VBA.ps1` or import the two
 modules from `tests/unit/` into a scratch workbook by hand, open the Immediate
 window and run
 `TEST_LCR_Examples.CheckExampleModes`. To keep the run as evidence, run
 `TEST_LCR_Excel_Evidence.SaveHarnessEvidence` in a development workbook
 instead, as [Recording host evidence](../../INSTALLATION.md#-recording-host-evidence)
 describes: it saves the log of each mode and the report of
-`VerifyExampleModes`. Neither run has been made.
+`VerifyExampleModes`. The recorded run of #15 used that route, through the
+unattended runner.
 
 ## Log format
 
