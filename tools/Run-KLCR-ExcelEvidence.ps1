@@ -184,10 +184,17 @@ function Invoke-Sync {
         "-WorkbookPath", $workbookPath, "-RepoRoot", $repoRoot, "-Mode", "Development",
         "-IncludeSheets", "-EvidenceDir", $evidencePath) + $Arguments
     $line = ConvertTo-ArgumentLine -Arguments $all
+    # The Excel instances the synchronization starts are its own COM
+    # instances: on a timeout they are stopped with it, since stopping its
+    # PowerShell process skips the cleanup that would close them.
+    $excelBefore = @(Get-Process -Name EXCEL -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
     $process = Start-Process -FilePath "powershell.exe" -ArgumentList $line -NoNewWindow -PassThru
     if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-        throw "The synchronization did not finish within $TimeoutSeconds s."
+        Get-Process -Name EXCEL -ErrorAction SilentlyContinue |
+            Where-Object { $excelBefore -notcontains $_.Id } |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+        throw "The synchronization did not finish within $TimeoutSeconds s; the Excel instances it started were stopped."
     }
     if ($process.ExitCode -ne 0) {
         throw "The synchronization failed with exit code $($process.ExitCode)."
