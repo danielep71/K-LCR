@@ -1,17 +1,18 @@
 # 📦 Installation and developer setup
 
 [![Host: Windows 64-bit target](https://img.shields.io/badge/Host-Windows_64--bit_target-217346?style=flat-square)](#host-matrix)
-[![Excel evidence: Not run](https://img.shields.io/badge/Excel_evidence-Not_run-BF8700?style=flat-square)](#host-matrix)
+[![Excel evidence: PASS 2026-12-11](https://img.shields.io/badge/Excel_evidence-PASS_2026--12--11-2ea44f?style=flat-square)](#host-matrix)
 [![Developer setup: Verified](https://img.shields.io/badge/Developer_setup-Verified_2026--11--09-2ea44f?style=flat-square)](#verified-setup)
 
 K-LCR holds repository setup, contracts, static checks, a neutral test
 harness and a [prototype workbook](docs/PROTOTYPE.md) whose source and
-macro-free template are tracked. None of its VBA has been **compiled or run**
-as part of this repository's checks, and no workbook is released. This
-page says which hosts are intended and which are tested, how to set up the
-repository checks, and which Excel steps are planned. Every step is marked
-**verified** (run and recorded below) or **not executed** (planned, never
-run).
+macro-free template are tracked. On 2026-12-11 its VBA was imported,
+compiled and run in Excel on one host, with the neutral harness ending each of
+its modes as required ([host matrix](#host-matrix)); no LCR calculation is
+validated, and no workbook is released. This page says which hosts are
+intended and which are tested, how to set up the repository checks, and how
+to build a workbook and record a run. Every step is marked **verified** (run
+and recorded) or **not executed** (planned, never run).
 
 <a id="host-matrix"></a>
 
@@ -19,11 +20,12 @@ run).
 
 | Host | Intended status | Tested status |
 | --- | --- | --- |
-| Windows desktop Microsoft 365 Excel, 64-bit | Initial engineering target | **Not tested**: no import, compile or harness run yet |
+| Windows desktop Microsoft 365 Excel, 64-bit | Supported target | **Tested** on 2026-12-11 at `315c898`: Microsoft Excel 16.0 build 20527, 64-bit, VBA7; Windows 11 Enterprise 25H2, OS build 26200.9974; Italian locale. Build from the template, a second synchronization, compile, harness run and check: `excel-run: PASS` ([recorded run](https://github.com/danielep71/K-LCR/issues/15#issuecomment-7623271622), #15) |
 | Windows desktop Excel, 32-bit | Outside the initial target; its `#If` branches are checked statically | Not tested |
 | macOS, web, mobile or older Excel | Outside the initial target | Not tested |
 
-A host becomes **supported** only after a recorded run on it (#15). The
+A host becomes **supported** only after a recorded run on it (#15), and
+stays so for the build recorded; record a run again on a new Excel build. The
 intended baseline uses the standard VBA, Excel and Office references of a new
 desktop workbook; any other library or COM object needs a reviewed exception
 ([static checks](docs/VBA_HOUSE_STYLE.md#-static-checks)) and a host test.
@@ -132,8 +134,10 @@ I ran the shell blocks of *Get the source* and *Developer setup*, extracted verb
 | Without actionlint on `PATH` | With `--ci`: `actionlint: NOT RUN`, overall FAIL, exit code 1; with `--allow-missing` instead (the two options exclude each other), INCOMPLETE and exit code 0 |
 | With an untracked file and `--ci` | "working tree is dirty: --ci requires a clean checkout", FAIL, exit code 1 |
 
-**Not executed:** the developer setup on Windows or macOS, and every Excel
-step below.
+**Not executed:** the developer setup on Windows or macOS. Of the Excel
+steps below, the unattended run and the synchronization it calls are verified
+on the host of the [host matrix](#host-matrix); the manual routes are not
+executed.
 
 ## 🧯 Troubleshooting
 
@@ -148,8 +152,8 @@ step below.
 
 ## 🔐 Excel prerequisites
 
-Not executed here. Building and running the prototype workbook on Windows
-needs:
+Verified on 2026-12-11 by the unattended run (#15), with `-AllowVbomAccess`.
+Building and running the prototype workbook on Windows needs:
 
 - desktop Excel 64-bit, with macros allowed only for the workbook you build
   from the candidate, never by lowering the security of other workbooks;
@@ -163,8 +167,10 @@ needs:
 
 ## 📥 Importing VBA into Excel
 
-Not executed here: no step of this section has been run on a Windows Excel
-host, so none of it is host evidence yet (#15).
+The synchronization script is verified on 2026-12-11: the unattended run of
+#15 ran it twice, as a development synchronization from the template and again
+on the same workbook. The manual route, `-SourceDir` and a production
+synchronization are not executed.
 
 Every workbook is built from the macro-free template
 `src/workbook/LCR_Template.xlsx`. The repository stays the source: never
@@ -227,9 +233,10 @@ step 3.
 A synchronization that runs twice imports the same components twice and
 leaves the same project: standard and class modules are removed and imported
 again, document-module code is replaced, and the sheet structure is checked
-before saving. That idempotence, and the preservation of cells, formats and
-names around it, are what #14 asks a host run to demonstrate; neither has
-been observed yet.
+before saving. On 2026-12-11 (#14, #15) the second development
+synchronization of the same workbook succeeded, its sheet check passed, and
+the modules exported after it equal the commit's files. The preservation of
+cells, formats and names was not measured: the script writes none of them.
 
 <a id="exporting-changes-back"></a>
 
@@ -254,13 +261,49 @@ Exported files keep the VBE's header lines (`VERSION`, `BEGIN ... END`,
 
 ## 🧾 Recording host evidence
 
-Not executed: no run has been recorded yet (#15), so every host in the
-[host matrix](#host-matrix) is an intended target only. A recorded run is the
+Verified on 2026-12-11 with the unattended route at `315c898` ([recorded run](https://github.com/danielep71/K-LCR/issues/15#issuecomment-7623271622)). A
+recorded run is the
 evidence that one commit's VBA was imported, compiled and run in Excel, with
 the neutral harness of [TEST_HARNESS.md](docs/methodology/TEST_HARNESS.md)
 ending each of its four modes as documented. It needs no self-hosted runner
 and no change to the macro-security level beyond the
 [Excel prerequisites](#-excel-prerequisites).
+
+<a id="unattended-run"></a>
+
+### Unattended, with one command
+
+From a clean checkout of the candidate (`git switch --detach <commit>`),
+with Excel closed, double-click `tools\Run-KLCR-ExcelEvidence.cmd`, or run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Run-KLCR-ExcelEvidence.ps1 -AllowVbomAccess
+```
+
+It does steps 1 to 6 below without a prompt, a dialog or a file written by
+hand:
+
+- it builds the workbook from the template and synchronizes it a second time
+  (the round trip of #14);
+- in its own Excel instance, with macros enabled for that instance only, it
+  compiles the VBA project with the VBE's **Debug > Compile** command and
+  runs `SaveHarnessEvidence`;
+- it writes `host.txt` from what it observed: the Windows build from the
+  registry, the project's references and the compile result;
+- it closes Excel without saving and runs `check_excel_run.py`.
+
+`-AllowVbomAccess` turns on *Trust access to the VBA project object model*
+for the run and restores the previous value afterwards, also on failure;
+without it the setting must already be on, and a policy value wins over
+both. Each Excel step has a limit (`-TimeoutSeconds`, default 600): a dialog
+that would block the run, such as a compile error, ends that step with a
+recorded failure, and Excel is stopped. The report is saved as
+`test-results\excel-run-report.txt`, and the launcher opens it. The exit code
+is the check's (0 `PASS`, 1 `FAIL`, 2 `NOT_RUN`), or 1 when a step failed
+before it. Then do step 7. It ran on 2026-12-11 (#15); its first attempt
+stopped on an exit code it could not read, fixed in #220.
+
+### Step by step
 
 1. **Fix the candidate.** In a clone with no local changes
    (`git status --short` prints nothing), run `git switch --detach <commit>`,
@@ -353,5 +396,6 @@ code. `check_excel_run.py` reads only the folder and the commit:
 Each mode is reported apart: `PASS` when it ended as required, `FAIL` when it
 did not, `NOT_RUN` when its log is missing or the harness refused its start.
 The check cannot see Excel: the compile result, the references and the
-Windows build are the runner's own record. A `PASS` says the evidence is
+Windows build are the runner's own record, written by hand or by
+`Run-KLCR-ExcelEvidence.ps1`. A `PASS` says the evidence is
 consistent with the commit; it validates no LCR calculation.

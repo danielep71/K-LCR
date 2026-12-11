@@ -19,8 +19,8 @@ against the candidate commit, without Excel:
   required, with the error code the commit's suite requires;
 - environment.txt and host-state.txt: the supported host (Microsoft Excel,
   64-bit Office, VBA7) and the same host state after the runs as before;
-- host.txt, written by hand: the Windows build, the references and the
-  compile result.
+- host.txt, written by hand or by tools/Run-KLCR-ExcelEvidence.ps1: the
+  Windows build, the references and the compile result.
 
 Every file the run wrote must be newer than candidate.txt, and none may hold
 a path. The verdict is PASS, FAIL or NOT_RUN: NOT_RUN when the folder holds

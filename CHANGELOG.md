@@ -151,18 +151,18 @@ Liquidity Coverage Ratio that nothing validates.
   tracked components by the new `vba-manifest` gate, and
   `tools/Sync-KLCR-VBA.ps1`, which imports a production or development
   workbook's components into a workbook built from the template, in Windows
-  Excel, with a backup and a check that the sheets are unchanged. The script
-  has not been run on a host; INSTALLATION.md documents it, the manual route,
-  the export back and the recovery (#14).
+  Excel, with a backup and a check that the sheets are unchanged.
+  INSTALLATION.md documents it, the manual route, the export back and the
+  recovery (#14).
 - Host evidence of an Excel run (#15): `tests/host/TEST_LCR_Excel_Evidence.bas`
   runs the example suite of the harness in its four modes and saves each
   log, the verification of the modes, the host and the host state before and
   after; a development synchronization exports the workbook's modules and
   writes `candidate.txt` (commit, clean working tree, manifest fingerprint);
   `tools/check_excel_run.py` checks the folder against the commit and ends
-  `PASS`, `FAIL` or `NOT_RUN`. INSTALLATION.md describes the procedure. No
-  run has been recorded: the recorder has not been compiled or run in Excel,
-  and its checks are tested on synthetic folders only.
+  `PASS`, `FAIL` or `NOT_RUN`. INSTALLATION.md describes the procedure, and
+  `tools/Run-KLCR-ExcelEvidence.ps1` runs it unattended with one command
+  (#218, #220).
 
 ### Validation
 
@@ -171,14 +171,21 @@ Liquidity Coverage Ratio that nothing validates.
   nor run VBA, and they calculate no LCR.
 - The Traffic history workflow made its first collection on `main` on
   2026-11-05, and a same-day rerun changed no value (#17).
+- The first Excel run, on 2026-12-11 at `315c898`, on Microsoft Excel 16.0
+  build 20527, 64-bit, on Windows 11 Enterprise 25H2: the development
+  workbook built from the template and synchronized a second time, the VBA
+  project compiled with the four standard references, the harness ended each
+  of its four modes as required, the exported modules equal the commit's,
+  and the host state was unchanged; `excel-run: PASS` (#14, #15). It ran no
+  LCR calculation.
 
 ### Known limitations
 
 - The prototype calculates an LCR, but no rule is validated: no `published`
   or `independent` test case is registered, and its model is written for the
   prototype. No workbook is released.
-- No Excel host has been tested; neither the prototype nor the harness has
-  been compiled or run in Excel as part of this repository's checks. Import, compilation and a real host run are planned in
-  *v0.2.0 - Prototype setup* (#14, #15).
+- One Excel host is tested (INSTALLATION.md, Host matrix); other builds,
+  bitness and hosts are not. The prototype compiled there, but its own run
+  (**Run LCR**, `TEST_Engine`) has not been run in Excel.
 
 [Unreleased]: https://github.com/danielep71/K-LCR/commits/main

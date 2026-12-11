@@ -35,7 +35,8 @@ Attribute VB_Name = "TEST_LCR_Excel_Evidence"
 '   window (INSTALLATION.md, Recording host evidence).
 '
 ' STATUS
-'   Source only. It has not been compiled or run in Excel: that run is #15.
+'   Compiled and run in Excel (Microsoft 365, 64-bit) on 2026-12-11 at
+'   315c898 (#15).
 '
 ' UPDATED
 '   2026-11-15
@@ -62,7 +63,8 @@ Attribute VB_Name = "TEST_LCR_Excel_Evidence"
     'or by hand before the run.
         Private Const CANDIDATE_FILE        As String = "candidate.txt"
     'The files this recorder writes; host.txt is written after the run, by
-    'hand. An earlier run's files are removed first.
+    'hand or by tools/Run-KLCR-ExcelEvidence.ps1. An earlier run's files are
+    'removed first.
         Private Const OUTPUT_FILES          As String = _
             "normal.log|injected.log|skipped.log|cleanup.log|verification.txt|" & _
             "environment.txt|host-state.txt|host.txt"

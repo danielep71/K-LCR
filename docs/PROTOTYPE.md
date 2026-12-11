@@ -106,8 +106,9 @@ The macro-enabled workbook is not tracked. To build one:
    works only in a development workbook: a production workbook does not
    hold `TEST_Engine`, so the button finds no macro there.
 
-None of these steps has been run as part of this repository's checks; the run
-on a supported host is #15.
+None of these steps has been run as part of this repository's checks. On
+2026-12-11 the development workbook was built and its VBA compiled in Excel
+(#15), but **Run LCR** and **Self-test** were not run there.
 
 ## Building and smoke-testing it in LibreOffice
 

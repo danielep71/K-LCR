@@ -106,6 +106,14 @@ what each finding means are in
 python tools/check_excel_run.py test-results/excel-run --commit <commit>
 ```
 
+`Run-KLCR-ExcelEvidence.ps1` (or `Run-KLCR-ExcelEvidence.cmd`, which runs it
+with `-AllowVbomAccess`) records the whole run unattended on Windows Excel:
+two synchronizations, the compile through the VBE, the harness run,
+`host.txt` from what it observed and the check, each Excel step under a time
+limit that stops Excel instead of waiting on a dialog
+([INSTALLATION.md](../INSTALLATION.md#unattended-run)). No test runs it: it
+needs Windows Excel. It recorded the run of 2026-12-11 (#15).
+
 It is not a gate of `check.py`: it needs a recorded run, and none has been
 recorded (#15). `test_check_excel_run.py`, in `tool-tests`, checks it on a
 complete synthetic folder and on one change per rule; those logs are written
@@ -170,7 +178,7 @@ badges and alerts, and checks that an alert issue passes Issue triage.
 | --- | --- | --- |
 | Python | 3.13 | `actions/setup-python` |
 | Node.js | 22 | `actions/setup-node` |
-| Ruff, mypy, PyYAML, openpyxl, types-openpyxl | 0.17.3, 2.4.1, 6.0.3, 3.1.5, 3.1.5.20261017 | `tools/requirements-quality-ci.txt`, hash-locked for CPython 3.13 on Linux x86_64 |
+| Ruff, mypy, PyYAML, openpyxl, types-openpyxl | 0.17.6, 2.4.1, 6.0.4, 3.1.5, 3.1.5.20261122 | `tools/requirements-quality-ci.txt`, hash-locked for CPython 3.13 on Linux x86_64 |
 | actionlint | 1.7.12 | Release archive verified by SHA-256 in the workflow |
 
 Install the same quality tools locally, on CPython 3.13 and Linux x86_64:
@@ -180,7 +188,7 @@ python -m pip install --only-binary=:all: --require-hashes -r tools/requirements
 ```
 
 On another platform, install the same versions without the lock
-(`pip install ruff==0.17.3 mypy==2.4.1 pyyaml==6.0.3 openpyxl==3.1.5 types-openpyxl==3.1.5.20261017`);
+(`pip install ruff==0.17.6 mypy==2.4.1 pyyaml==6.0.4 openpyxl==3.1.5 types-openpyxl==3.1.5.20261122`);
 CI remains the reference run.
 actionlint is available from its
 [1.7.12 release](https://github.com/rhysd/actionlint/releases/tag/v1.7.12).
