@@ -40,6 +40,11 @@ tree was clean and the Git blob id of tools\vba-projects.json, read with Git.
 Without Git it writes no candidate.txt and says so. Production and -SourceDir
 synchronizations leave the folder alone.
 
+-ExcelProcessIdFile names a file to which the script appends the process ID
+of each Excel instance it starts, so that a caller that stops it on a time
+limit (tools\Run-KLCR-ExcelEvidence.ps1) can stop those instances, and no
+other Excel.
+
 A backup copy of the workbook is taken before it is opened, and removed after
 a successful save. -NoBackup skips it. -FromTemplate takes none: it replaces
 any file at -WorkbookPath with the template, so a workbook already at that
@@ -131,7 +136,10 @@ param(
     [switch]$FromTemplate,
 
     [Parameter(Mandatory = $false)]
-    [string]$EvidenceDir
+    [string]$EvidenceDir,
+
+    [Parameter(Mandatory = $false)]
+    [string]$ExcelProcessIdFile
 )
 
 Set-StrictMode -Version Latest
@@ -522,6 +530,28 @@ function Export-RunEvidence {
     return $count
 }
 
+function Register-ExcelProcess {
+    # With -ExcelProcessIdFile, append the process ID of an Excel instance this
+    # script started, so that a caller that stops the script on a timeout can
+    # stop that instance too, and no other.
+    param([Parameter(Mandatory = $true)]$Excel)
+
+    if ([string]::IsNullOrWhiteSpace($ExcelProcessIdFile)) {
+        return
+    }
+    if (-not ("KLcr.SyncWindow" -as [type])) {
+        Add-Type -Namespace KLcr -Name SyncWindow -MemberDefinition @"
+[DllImport("user32.dll")]
+public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+"@
+    }
+    [uint32]$processId = 0
+    $null = [KLcr.SyncWindow]::GetWindowThreadProcessId([IntPtr]$Excel.Hwnd, [ref]$processId)
+    if ($processId -ne 0) {
+        Add-Content -LiteralPath $ExcelProcessIdFile -Value ([string]$processId) -Encoding ASCII
+    }
+}
+
 function Find-VbaComponent {
     param(
         [Parameter(Mandatory = $true)]$VBProject,
@@ -684,6 +714,7 @@ function New-WorkbookFromTemplate {
     $book = $null
     try {
         $builder = New-Object -ComObject Excel.Application
+        Register-ExcelProcess -Excel $builder
         $builder.Visible = $false
         $builder.DisplayAlerts = $false
         $builder.AutomationSecurity = $msoAutomationSecurityForceDisable
@@ -902,6 +933,7 @@ try {
     Write-Host ""
 
     $excel = New-Object -ComObject Excel.Application
+    Register-ExcelProcess -Excel $excel
     $excel.Visible = [bool]$Visible
     $excel.DisplayAlerts = $false
     $excel.EnableEvents = $false

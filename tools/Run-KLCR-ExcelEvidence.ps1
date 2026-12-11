@@ -180,20 +180,30 @@ function Invoke-Sync {
     # One run of the synchronization script in its own PowerShell process,
     # within the time limit.
     param([Parameter(Mandatory = $true)][string[]]$Arguments)
+    # The synchronization writes the process ID of each Excel instance it
+    # starts to this file, so that a timeout stops those instances and no
+    # Excel the user opened meanwhile.
+    $idFile = Join-Path $results "excel-run-sync-processes.txt"
+    if (Test-Path -LiteralPath $idFile -PathType Leaf) {
+        Remove-Item -LiteralPath $idFile -Force
+    }
     $all = @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", $syncScript,
         "-WorkbookPath", $workbookPath, "-RepoRoot", $repoRoot, "-Mode", "Development",
-        "-IncludeSheets", "-EvidenceDir", $evidencePath) + $Arguments
+        "-IncludeSheets", "-EvidenceDir", $evidencePath, "-ExcelProcessIdFile", $idFile) + $Arguments
     $line = ConvertTo-ArgumentLine -Arguments $all
-    # The Excel instances the synchronization starts are its own COM
-    # instances: on a timeout they are stopped with it, since stopping its
-    # PowerShell process skips the cleanup that would close them.
-    $excelBefore = @(Get-Process -Name EXCEL -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
     $process = Start-Process -FilePath "powershell.exe" -ArgumentList $line -NoNewWindow -PassThru
     if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+        # Stopping the synchronization's PowerShell process skips the cleanup
+        # that would close its Excel instances, so they are stopped here.
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-        Get-Process -Name EXCEL -ErrorAction SilentlyContinue |
-            Where-Object { $excelBefore -notcontains $_.Id } |
-            Stop-Process -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $idFile -PathType Leaf) {
+            foreach ($text in @(Get-Content -LiteralPath $idFile)) {
+                $id = 0
+                if ([int]::TryParse($text.Trim(), [ref]$id) -and $id -gt 0) {
+                    Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+                }
+            }
+        }
         throw "The synchronization did not finish within $TimeoutSeconds s; the Excel instances it started were stopped."
     }
     if ($process.ExitCode -ne 0) {
