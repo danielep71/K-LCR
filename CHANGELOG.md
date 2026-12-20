@@ -102,11 +102,14 @@ Liquidity Coverage Ratio that nothing validates.
   plan, with two illustrative cases (#11).
 - The project website, README branding and the social preview (#63, #18);
   the preview restyled to match my other engines, with the prototype's
-  demonstration figures (#185, #187).
+  demonstration figures (#185, #187), uploaded on 2026-12-11 (#229).
 - Repository settings: a portable register and a dated evidence record,
   including a demonstration that the required check blocks a merge (#90,
   #16). The governance documents, the audits and the provenance record describe
-  the closeout as delivered: v0.1.0 is closed without a release (#161).
+  the closeout as delivered: v0.1.0 is closed without a release (#161). Its
+  milestone stayed open on GitHub until I closed it on 2026-12-11, and the
+  records now give that date; three lines of the file audit are
+  reworded (#229).
 - This changelog and the release and milestone procedure in
   [RELEASING.md](RELEASING.md) (#20).
 - The opt-in **Traffic history** workflow and `tools/traffic_history.py`:

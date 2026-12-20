@@ -19,7 +19,7 @@ On 2026-11-05 I:
 - classified each file as text or binary from `.gitattributes` and its
   bytes, then checked every binary against the new `binaries` gate;
 - searched every text file for other repositories' names outside
-  `NOTICE.md`, employer or firm names, assistant or vendor names, third-person
+  `NOTICE.md`, employer or firm names, tool or vendor names, third-person
   references to me, placeholders (`TODO`, `TBD`, `FIXME`, `OWNER/REPOSITORY`),
   credential patterns (GitHub and cloud tokens, private keys, passwords),
   e-mail addresses, generated or cache files and empty files;
@@ -46,7 +46,7 @@ Accepted as they are:
   branding, kept on purpose.
 - `docs/REPOSITORY_SETTINGS_EVIDENCE.md` names *Copilot Autofix*, a GitHub
   setting; `AGENTS.md`, `CONTRIBUTING.md` and `docs/GOVERNANCE.md` name no
-  assistant tool since #152.
+  tool that proposes branch names since #152.
 - `SECURITY.md` publishes my reporting address on purpose; the other e-mail
   addresses are `example.invalid` test values.
 - `docs/.nojekyll` is empty on purpose: it makes Pages serve `docs/` as is.
@@ -108,7 +108,7 @@ an adapted or copied file, with its revision.
 | `.github/workflows/repository-integrity.yml` | The required check: runs tools/check.py --ci | Adapted (NOTICE) | MPL-2.0 |
 | `.github/workflows/traffic-history.yml` | Opt-in daily traffic collection and alert (#17) | Adapted (NOTICE) | MPL-2.0 |
 | `.gitignore` | Keeps generated files, workbooks and local tools out of Git | Adapted (NOTICE) | MPL-2.0 |
-| `AGENTS.md` | Editorial and assistant rules | Written for K-LCR | MPL-2.0 |
+| `AGENTS.md` | Editorial and working rules | Written for K-LCR | MPL-2.0 |
 | `CHANGELOG.md` | Notable changes; no version released | Adapted (NOTICE) | MPL-2.0 |
 | `CODE_OF_CONDUCT.md` | Conduct policy and private reporting | Adapted (NOTICE) | MPL-2.0 |
 | `CONTRIBUTING.md` | Contributor workflow and local checks | Adapted (NOTICE) | MPL-2.0 |

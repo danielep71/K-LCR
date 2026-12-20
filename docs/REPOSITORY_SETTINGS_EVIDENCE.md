@@ -42,7 +42,7 @@ including the legacy downloads flag (off).
 | Update-branch suggestions | Enabled | Enabled | Governance prohibits using this on protected integration branches. |
 | Web commit sign-off | No change proposed | Not required | Separate from reviews and signed-commit requirements. |
 | Pages / homepage | Enabled / project URL | Homepage https://danielep71.github.io/K-LCR/; Pages verified, UI, read by me 2026-11-05: deploy from branch main, folder `/docs`, HTTPS enforced | The Pages API returns 403 to the API read-back. Enabled 2026-10-29 (#63); run evidence: [pages build and deployment](https://github.com/danielep71/K-LCR/actions/runs/40836157499) of `0547772`. Environment controls not verified. |
-| Description / topics | LCR-specific | Description and 12 topics set by me on 2026-11-04 (#18): basel, basel-iii, crr, crr3, excel, excel-vba, lcr, liquidity-coverage-ratio, liquidity-risk, model-validation, risk, risk-management | The social preview is the PNG of `docs/assets/`; its served copy matched the recorded SHA-256 on 2026-11-04. Topic count is not a security measure. |
+| Description / topics | LCR-specific | Description and 12 topics set by me on 2026-11-04 (#18): basel, basel-iii, crr, crr3, excel, excel-vba, lcr, liquidity-coverage-ratio, liquidity-risk, model-validation, risk, risk-management | The social preview is the PNG of `docs/assets/`; its served copy matched the recorded SHA-256 on 2026-11-04, and, after I uploaded the restyled PNG of #187 on 2026-12-11, again on 2026-12-20 (`004a9bd8`, #229). Topic count is not a security measure. |
 | License | MPL-2.0 | MPL-2.0 detected | Selected by me on 2026-10-28 ([NOTICE](../NOTICE.md)). |
 
 ## Branch and tag rulesets
@@ -195,3 +195,4 @@ Do not treat pending items or disabled features below as current facts.
 | 2026-10-28 | I made K-LCR public and enabled private vulnerability reporting, secret scanning and push protection (#66). |
 | 2026-10-29 | I enabled GitHub Pages (main, `/docs`; #63), Dependabot security updates and CodeQL default setup (#85), and restored the release-branch pull-request requirement with squash or merge only (#88). |
 | 2026-11-04 | I set the About description and topics and uploaded the social preview (#18). |
+| 2026-12-11 | I uploaded the restyled social preview of #187 (PR #188), `docs/assets/K-LCR_social_preview.png`; on 2026-12-20 the served copy had the file's SHA-256, `004a9bd8850786436336e80fe6e8061514e746c23feea6a6391c849efe9e1df6` (#229). |
