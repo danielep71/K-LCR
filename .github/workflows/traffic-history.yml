@@ -255,19 +255,24 @@ jobs:
           # The issue-form assignee, which Issue triage requires on every issue.
           ASSIGNEE="$(python -c 'import sys; from pathlib import Path; sys.path.insert(0, "source/tools"); import check_issues; print(check_issues.configured_assignee(Path("source")))')"
           # The active milestone: the open one with the earliest due date after
-          # today (UTC). `// empty` prints nothing when there is none.
+          # today (UTC). `// empty` prints nothing when there is none. Without
+          # one, the script still runs: it fails only if an alert is due (#232).
           milestone="$(TODAY="$(date -u +%F)" gh api \
             "repos/$GH_REPO/milestones?state=open&sort=due_on&direction=asc" \
             --jq 'first(.[] | select(.due_on != null and .due_on[0:10] > env.TODAY))
                   // empty | [.title, .due_on[0:10]] | @tsv')"
-          if [ -z "$milestone" ]; then
-            echo "::error::No open milestone due after today to file the alert under"
+          title=""
+          due_args=()
+          if [ -n "$milestone" ]; then
+            IFS=$'\t' read -r title due <<< "$milestone"
+            due_args=(--milestone-due "$due")
+          fi
+          alert="$RUNNER_TEMP/alert.json"
+          if ! python source/tools/traffic_history.py alert \
+              --data history/data "${due_args[@]}" --output "$alert"; then
+            echo "::error::The traffic alert could not be filed; see the error above"
             exit 1
           fi
-          IFS=$'\t' read -r title due <<< "$milestone"
-          alert="$RUNNER_TEMP/alert.json"
-          python source/tools/traffic_history.py alert \
-            --data history/data --milestone-due "$due" --output "$alert"
           [ -f "$alert" ] || exit 0
           issue_title="$(jq -r .title "$alert")"
           jq -j .body "$alert" > "$RUNNER_TEMP/alert.md"

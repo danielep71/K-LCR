@@ -242,7 +242,9 @@ earliest due date after the day the job runs (UTC), and carries a dependency sec
 a start date (the snapshot date) and a target end date (seven days after the
 snapshot, or the day before the milestone's due date if that is earlier), so
 it passes **Issue triage**. The
-job needs at least one open milestone due after the day it runs.
+job needs an open milestone due after the day it runs only when an alert is
+due: it decides first, and with nothing to report it ends green whatever
+milestones are open (#232).
 
 The job uses the workflow token with `issues: write` and `contents: read`. It
 has no environment, so it never receives the App's key or token, and it runs
@@ -266,7 +268,7 @@ invalid, and leaves the history unchanged. Read the failing step:
 | *Merge*: `ERROR: ...; the history was not changed` | The API returned an unexpected shape, or a history file no longer has the expected layout. | Inspect the response or the named file; a file edited by hand must keep its header and columns. |
 | *Commit and push*: `Could not push the history` | `traffic-history` kept moving, or a rule rejected the push. | Check the branch's rules and recent commits, then run again. |
 | *Check out traffic-history* fails | The branch does not exist or was deleted. | Create it as in *Enabling*, or restore it from the last known commit; never recreate it empty over existing history. |
-| *Traffic alert*: `No open milestone due after today` | Every open milestone is overdue or has no due date, or none is open. | Open the next milestone with a later due date, or move the current one's due date, then run the workflow again. |
+| *Traffic alert*: `an alert is due for <date>, but no open milestone is due after today` | Traffic stands out, and every open milestone is overdue or has no due date, or none is open. | Open the next milestone with a later due date, or move the current one's due date, then run the workflow again. |
 | *Traffic alert*: `gh issue create` fails | A label, the assignee or the milestone no longer exists. | Restore it, then run the workflow again; the history is already saved. |
 
 A failed run can always be repeated: the merge is idempotent, and each

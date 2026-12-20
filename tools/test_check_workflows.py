@@ -293,6 +293,12 @@ class WorkflowInvariantTests(unittest.TestCase):
         del self.repo.job("traffic-history.yml", "collect")["outputs"]
         self.assertFinding("the alert job must read collect's history-sha output")
 
+    def test_traffic_alert_reads_milestones_only_for_an_alert(self) -> None:
+        step = self.traffic_step("alert", "Open the alert issue, if one is due")
+        step["run"] = step["run"].replace(
+            'due_args=()', 'due_args=()\n[ -n "$milestone" ] || exit 1', 1)
+        self.assertFinding("must run traffic_history.py alert before it can fail")
+
     # Dependabot
     def test_dependabot_duplicate_ecosystem(self) -> None:
         self.repo.dependabot["updates"].append(copy.deepcopy(self.repo.dependabot["updates"][1]))
