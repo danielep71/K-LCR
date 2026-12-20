@@ -19,7 +19,7 @@ the version and changelog rules are in
 | --- | --- |
 | Released versions | None |
 | `VERSION` | Does not exist yet; it is created when the first release is prepared |
-| Active release branch | `release/0.1.0` |
+| Active release branch | `release/0.2.0`, since 2026-12-20 (#231); `release/0.1.0` is retired and frozen |
 | Open milestones | *v0.2.0 - Prototype setup*, due 2026-12-31 |
 | v0.1.0 outcome | Closed without a release, by my decision of 2026-11-07 (#23): no tag, no published version, and the changelog stays under `[Unreleased]`; I closed the milestone *v0.1.0 - Repo setup* on 2026-12-11; this record gave 2026-11-13 from #174, but the milestone stayed open on GitHub until then (#229) |
 

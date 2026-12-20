@@ -325,6 +325,26 @@ class WorkflowInvariantTests(unittest.TestCase):
         del self.repo.workflows["labels-sync.yml"]["jobs"]["reconcile"]
         self.assertFinding("labels-sync.yml: no reconcile job")
 
+    def test_dependabot_targets_the_active_release_branch(self) -> None:
+        # #231: a wrong target-branch, and a GOVERNANCE.md naming no branch.
+        self.repo.dependabot["updates"][0]["target-branch"] = "release/0.0.9"
+        self.assertFinding("targets 'release/0.0.9'")
+        self.repo = Repository()
+        del self.repo.dependabot["updates"][1]["target-branch"]
+        self.assertFinding("targets None")
+        self.repo = Repository()
+        self.repo.governance = self.repo.governance.replace("All development goes first", "Work goes")
+        self.assertFinding("line naming the active release branch")
+
+    def test_integrity_runs_of_pushes_are_never_cancelled(self) -> None:
+        # #231: a push to a release branch keeps its result.
+        for change in ({"cancel-in-progress": True},
+                       {"group": "repository-integrity-${{ github.ref }}"}):
+            with self.subTest(change=change):
+                self.repo = Repository()
+                self.repo.workflows["repository-integrity.yml"]["concurrency"].update(change)
+                self.assertFinding("concurrency must cancel only a superseded pull-request run")
+
     def test_dependabot_priorities(self) -> None:
         self.repo.dependabot["updates"][1]["labels"].append("P2")
         self.assertFinding("`pip` has priorities ['P2', 'P3']")

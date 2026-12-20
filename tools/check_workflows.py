@@ -23,6 +23,17 @@ from typing import Any
 WORKFLOWS = Path(".github/workflows")
 DEPENDABOT = Path(".github/dependabot.yml")
 GOVERNANCE = Path("docs/GOVERNANCE.md")
+# A new commit on a pull request cancels the run of the commit it replaces.
+# Every other run has a group of its own, so a push is never cancelled, nor
+# replaced while it waits (#231).
+INTEGRITY_CONCURRENCY = {
+    "group": "repository-integrity-${{ github.event_name == 'pull_request' && "
+             "format('pr-{0}', github.event.pull_request.number) || "
+             "format('run-{0}', github.run_id) }}",
+    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+}
+# The active release branch, as the ownership section of GOVERNANCE.md names it.
+ACTIVE_BRANCH = re.compile(r"^All development goes first into \*\*(release/[^*\s]+)\*\*", re.M)
 SETTINGS = Path("docs/REPOSITORY_SETTINGS.md")
 
 SHA_PINNED = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}")
@@ -196,6 +207,9 @@ def integrity_findings(workflows: Mapping[str, Workflow], governance: str,
         actual = on.get("push") if isinstance(on, Mapping) else on
         findings.append(f"{file}: `push` filters are {actual!r}; {GOVERNANCE} requires "
                         f"{expected!r} and no other filter")
+    if workflow.get("concurrency") != INTEGRITY_CONCURRENCY:
+        findings.append(f"{file}: concurrency must cancel only a superseded pull-request run, "
+                        f"as {INTEGRITY_CONCURRENCY!r}")
     return findings
 
 
@@ -321,11 +335,15 @@ def milestone_findings(workflows: Mapping[str, Workflow]) -> list[str]:
     return findings
 
 
-def dependabot_findings(config: Any) -> list[str]:
+def dependabot_findings(config: Any, governance: str) -> list[str]:
     updates = config.get("updates") if isinstance(config, Mapping) else None
     if not isinstance(updates, list):
         return [f"{DEPENDABOT}: no updates list"]
     findings = []
+    active = ACTIVE_BRANCH.search(governance)
+    if not active:
+        findings.append(f"{GOVERNANCE}: no 'All development goes first into **release/...**' "
+                        "line naming the active release branch")
     count = Counter(str(update.get("package-ecosystem")) for update in updates)
     for ecosystem, directory in PINNED_ECOSYSTEMS.items():
         if count[ecosystem] != 1:
@@ -338,6 +356,9 @@ def dependabot_findings(config: Any) -> list[str]:
         ecosystem = update.get("package-ecosystem")
         if "milestone" in update:
             findings.append(f"{DEPENDABOT}: `{ecosystem}` sets a milestone")
+        if active and update.get("target-branch") != active.group(1):
+            findings.append(f"{DEPENDABOT}: `{ecosystem}` targets {update.get('target-branch')!r}; "
+                            f"{GOVERNANCE} names the active release branch {active.group(1)!r}")
         priorities = sorted(str(label) for label in update.get("labels") or []
                             if PRIORITY.fullmatch(str(label)))
         if priorities != ["P3"]:
@@ -354,7 +375,7 @@ def findings_for(workflows: Mapping[str, Workflow], dependabot: Any, governance:
     findings += integrity_findings(workflows, governance, settings)
     findings += labels_sync_findings(workflows) + milestone_findings(workflows)
     findings += traffic_findings(workflows)
-    findings += dependabot_findings(dependabot)
+    findings += dependabot_findings(dependabot, governance)
     return findings
 
 

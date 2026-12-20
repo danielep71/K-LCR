@@ -33,6 +33,7 @@ the tested build is recorded in the host matrix of
 | Documentation audit of every document, comment and docstring | #22 | [Documentation audit](release/DOC_AUDIT_v0.1.0.md) |
 | README, contributor guide, conduct policy and installation guidance, verified from a fresh clone | #19 | [README](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) and [INSTALLATION.md](../INSTALLATION.md#verified-setup) |
 | Changelog, versioning, milestone closeout and release procedure | #20 | [CHANGELOG.md](../CHANGELOG.md), [RELEASING.md](../RELEASING.md), the [closeout template](release/CLOSEOUT.md) and the `changelog` gate |
+| Active release branch `release/0.2.0`, from the tip of `release/0.1.0`; I decided on 2026-12-20 that `release/0.1.0` is retired and frozen, and it stays because the rulesets refuse its deletion | #231 | [Governance](GOVERNANCE.md#-ownership-and-development-target), [RELEASING.md](../RELEASING.md#current-status) and the Dependabot `target-branch`, checked by the `workflow-invariants` gate |
 | VBA static checks: conditional compilation, jumps, native, dynamic and COM constructs, reviewed host exceptions | #12 | [Static checks](VBA_HOUSE_STYLE.md#-static-checks), the `vba-conditionals`, `vba-jumps` and `vba-dynamic` gates and their fixtures in `tools/test_check_vba.py` |
 
 ## 📋 Remaining decisions (v0.2.0 - Prototype setup)

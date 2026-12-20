@@ -1,6 +1,6 @@
 # 🏛️ Repository governance
 
-[![Branch: release/0.1.0](https://img.shields.io/badge/Branch-release%2F0.1.0-217346?style=flat-square)](#-ownership-and-development-target)
+[![Branch: release/0.2.0](https://img.shields.io/badge/Branch-release%2F0.2.0-217346?style=flat-square)](#-ownership-and-development-target)
 [![Checks: Repository integrity](https://img.shields.io/badge/Checks-Repository_integrity-0969da?style=flat-square)](#-local-validation)
 
 K-LCR uses a 20-label catalogue and the issue-triage rules defined below.
@@ -10,15 +10,16 @@ The application profile has no additional labels.
 ## 👤 Ownership and development target
 
 I, Daniele Penza (@danielep71), decide scope, priorities and release integration.
-All development goes first into **release/0.1.0**. The GitHub default branch
+All development goes first into **release/0.2.0**. The GitHub default branch
 remains main, but it is not the development target. This includes documentation,
 tooling, dependency updates and fixes.
 
 | Branch | Role |
 | --- | --- |
 | main | Integrated baseline; accepts only a release integration PR after my explicit authorization for that candidate, apart from the Dependabot security-update pull requests that GitHub opens against it ([below](#dependabot-security-updates)). |
-| release/0.1.0 | Active development/integration branch; created from main at ff01720c79633d28ba342a7a1ac2c6836aafdf95 on 2026-10-28 for v0.1.0 - Repo setup, which I closed on 2026-12-11 (#229), and now carrying v0.2.0 - Prototype setup. |
-| `docs/<issue>-<slug>`, `fix/<issue>-<slug>`, `feat/<issue>-<slug>`, `chore/<issue>-<slug>` | Short-lived task branches cut from the active release branch; PRs target release/0.1.0. No other prefix ([AGENTS.md](../AGENTS.md)). |
+| release/0.2.0 | Active development/integration branch; created from the tip of release/0.1.0 at 09facefea0bd5cfbe1db7835e7f69d6b81fb6a62 on 2026-12-20 for v0.2.0 - Prototype setup (#231). |
+| release/0.1.0 | Retired on 2026-12-20 (#231); created from main at ff01720c79633d28ba342a7a1ac2c6836aafdf95 on 2026-10-28 for v0.1.0 - Repo setup, which I closed on 2026-12-11 (#229). Frozen: it takes no pull request, and it stays because the rulesets refuse the deletion of a release branch. |
+| `docs/<issue>-<slug>`, `fix/<issue>-<slug>`, `feat/<issue>-<slug>`, `chore/<issue>-<slug>` | Short-lived task branches cut from the active release branch; PRs target the active release branch. No other prefix ([AGENTS.md](../AGENTS.md)). |
 | `release/X.Y.Z` | Release branch naming: version digits only, without a `v` prefix. |
 | traffic-history | Data-only branch of the traffic history, created on 2026-11-05 as an orphan commit; the Traffic history workflow pushes to it directly ([TRAFFIC.md](TRAFFIC.md)). Never a task base or merged into source branches. |
 
@@ -28,9 +29,9 @@ into main, tagging, publication or a visibility change.
 
 ## 🔀 Task integration and review
 
-1. Read the issue, branch from the current release/0.1.0 head and keep the change
+1. Read the issue, branch from the current head of the active release branch and keep the change
    within the authorized task.
-2. Open a PR explicitly targeting release/0.1.0 and fill in
+2. Open a PR explicitly targeting the active release branch and fill in
    [the PR template](../.github/PULL_REQUEST_TEMPLATE.md). Link the issue,
    describe the resulting behavior, validation and limitations. Add the labels
    of the linked issue; milestones belong to issues only.
@@ -40,7 +41,7 @@ into main, tagging, publication or a visibility change.
 4. Require a passing Repository integrity check for the current candidate and
    current base, an up-to-date task branch and resolved review conversations.
    Path-specific label checks supplement the universal required check.
-5. Squash-merge the task PR into release/0.1.0 within my task
+5. Squash-merge the task PR into the active release branch within my task
    authorization. Use a subject ending in the PR number and a body stating what
    changed, what was validated and what was not, ending with `Refs #<issue>`.
    Verify the release push check, then record issue completion evidence.
@@ -73,7 +74,7 @@ Versioning, the changelog, milestone closeout, tagging and recovery after a
 release are in [RELEASING.md](../RELEASING.md); the steps below are the
 integration and synchronization it relies on.
 
-1. Prepare a release/0.1.0 -> main PR with candidate head/base SHAs, carried
+1. Prepare an active release branch -> main PR with candidate head/base SHAs, carried
    issues and PRs, validation evidence and known limitations.
 2. **Wait for my explicit authorization to merge this candidate
    into main.** General development approval, including permission to implement
@@ -83,7 +84,7 @@ integration and synchronization it relies on.
    merge commit (never squash or rebase) for the authorized integration.
 4. Freeze task merges into the release branch from opening the integration PR
    until synchronization completes. After the main push check passes, open a
-   main -> release/0.1.0 sync PR and merge it with a merge commit after
+   main -> active release branch sync PR and merge it with a merge commit after
    Repository integrity passes. The release ruleset requires a PR, so a direct
    fast-forward push is refused.
 5. A sync PR needs no new automated review when all three hold: its head is
@@ -255,7 +256,8 @@ Applies to `main` and every `release/**` branch:
   fails if the job, its triggers or this row diverge from the rulesets.
 - Dependabot reads `.github/dependabot.yml` from the default branch. Version
   updates target the active release branch; update `target-branch` when a new
-  release branch is opened.
+  release branch is opened. The workflow-invariants gate fails while
+  `target-branch` differs from the branch this file names (#231).
 - <a id="dependabot-security-updates"></a>Dependabot security updates ignore `target-branch` and open pull requests
   against `main` without the labels and assignee set in
   `.github/dependabot.yml`. I handle each one by hand:

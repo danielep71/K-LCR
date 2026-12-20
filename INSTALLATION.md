@@ -39,7 +39,7 @@ the exact commit you are working on:
 ```sh
 git clone https://github.com/danielep71/K-LCR.git
 cd K-LCR
-git switch release/0.1.0
+git switch release/0.2.0
 git rev-parse HEAD
 git status --short
 ```
