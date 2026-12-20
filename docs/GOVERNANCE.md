@@ -140,8 +140,8 @@ named prerequisite is unresolved or an External condition: line is present;
 replace that line when the condition is met. Review dependent issues when a prerequisite
 closes. Pull-request references do not count as blocking prerequisites.
 
-The read-only Issue triage workflow audits open issues on issue events and
-manual dispatch. Findings require my triage; the workflow never edits
+The read-only Issue triage workflow audits open issues on issue events,
+milestone events and manual dispatch. Findings require my triage; the workflow never edits
 issues. Its mechanical P1 check requires bug; confirming a calculation defect
 remains my decision.
 
@@ -209,12 +209,20 @@ Labels do not assign priorities or milestones automatically.
   and compares live labels daily at 05:17 UTC or on manual dispatch.
   It reports differences without changing labels and retains evidence for 30 days.
 - Issue triage checks assignee, priority, an open milestone with a due
-  date, the target end date, catalogue membership and dependency status.
+  date, the target end date, catalogue membership and dependency status. It
+  also runs when a milestone is created, opened, closed, edited or deleted
+  (#233).
 - Keep milestones issue-only removes a milestone from any pull request. It
   runs on pull request events through `pull_request`, daily at 03:17 UTC,
   and on manual dispatch or a change of the workflow on the default branch.
   A pull request from a fork or from Dependabot gets a read-only token, so
-  its milestone is removed by the daily run. GitHub restricts
+  its milestone is removed by the daily run; GitHub's refusal of that token
+  is the only HTTP 403 the run accepts. Each pull request has a concurrency
+  group of its own, and the scans share another, so events of different pull
+  requests never replace each other. After each change the run reads the pull
+  request again, and it writes a summary. Every run but the daily one also
+  fails when no daily run has succeeded on the default branch in the last 48
+  hours (#233). GitHub restricts
   `pull_request_target` on public repositories by default, and this
   repository does not use it. The workflow never checks out or runs pull
   request contents; only its job can write pull requests.

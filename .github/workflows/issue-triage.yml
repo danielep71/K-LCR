@@ -8,7 +8,7 @@ run-name: "Issue triage — ${{ github.event_name }} by ${{ github.actor }}"
 # named prerequisite is unresolved or an `External condition:` line is present.
 # Read-only: it never changes an issue. A failed run is the triage signal;
 # I resolve each finding by hand (docs/GOVERNANCE.md, Issues).
-# Issue events run the workflow from the default branch only.
+# Issue and milestone events run the workflow from the default branch only.
 
 on:
   issues:
@@ -23,6 +23,10 @@ on:
       - unassigned
       - milestoned
       - demilestoned
+  # Closing, reopening or deleting a milestone, or changing its due date,
+  # changes the milestone rules' result for every issue in it (#233).
+  milestone:
+    types: [created, opened, closed, edited, deleted]
   workflow_dispatch:
 
 permissions:
