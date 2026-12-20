@@ -33,7 +33,7 @@ including the legacy downloads flag (off).
 
 | Setting | Desired baseline | Observed setting | Exceptions / interpretation |
 | --- | --- | --- | --- |
-| Visibility / default branch | Public / main | Public / main | Public since 2026-10-28. Development targets release/0.1.0, not main. |
+| Visibility / default branch | Public / main | Public / main | Public since 2026-10-28. Development targets the active release branch, release/0.2.0 since 2026-12-20 (#231), not main. |
 | Issues / Wiki | Enabled | Enabled / enabled | Wiki editing access was not reverified. |
 | Projects / Discussions | Retain current choice | Disabled / disabled | Repository feature flags; not an inventory of user-level projects. |
 | Merge methods | Subject to branch rules | Merge, squash, rebase enabled | Protected branches restrict the methods below. |
@@ -168,7 +168,7 @@ of the repository-wide defaults.
 
 Every row above was verified on 2026-11-05, through the API or in the
 Settings UI (#16), except where a row says otherwise. Open points:
-- CodeQL does not report on pull requests into release/0.1.0;
+- CodeQL does not report on pull requests into the release branch;
 - the Actions allow list is open ("Allow all actions");
 - the alert inventories (Dependabot, code scanning) and the environment
   protection rules were not audited;
@@ -196,3 +196,4 @@ Do not treat pending items or disabled features below as current facts.
 | 2026-10-29 | I enabled GitHub Pages (main, `/docs`; #63), Dependabot security updates and CodeQL default setup (#85), and restored the release-branch pull-request requirement with squash or merge only (#88). |
 | 2026-11-04 | I set the About description and topics and uploaded the social preview (#18). |
 | 2026-12-11 | I uploaded the restyled social preview of #187 (PR #188), `docs/assets/K-LCR_social_preview.png`; on 2026-12-20 the served copy had the file's SHA-256, `004a9bd8850786436336e80fe6e8061514e746c23feea6a6391c849efe9e1df6` (#229). |
+| 2026-12-20 | I created `release/0.2.0` from the tip of `release/0.1.0` (`09facef`) and retired `release/0.1.0` (#231). The rules API that day applied rulesets 26063663 and 26063689 to `release/0.2.0`, as to `release/0.1.0`. |

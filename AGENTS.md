@@ -11,7 +11,7 @@ Branching, review and integration procedures are in
 - Write my decisions in the first person: "I decided", "my approval",
   "approved by me". Never write "the maintainer" or "the owner".
 - Address instructions to the reader: "Run the checks", "Open a pull request
-  against release/0.1.0".
+  against release/0.2.0".
 
 ## 📄 What the documentation describes
 

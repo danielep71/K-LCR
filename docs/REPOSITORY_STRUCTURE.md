@@ -157,5 +157,5 @@ A neutral test scaffold or template proves infrastructure only.
 
 The [decision log and follow-on backlog](DECISIONS.md) records accepted direction,
 remaining decisions and the work to schedule after setup. Work moves through
-release/0.1.0 first; integration into main follows my explicit authorization
+release/0.2.0 first; integration into main follows my explicit authorization
 under [governance](GOVERNANCE.md).

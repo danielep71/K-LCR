@@ -67,14 +67,18 @@ Liquidity Coverage Ratio that nothing validates.
 
 ### Added
 
-- Governance: `release/0.1.0` as the development branch, task, integration
+- Governance: `release/0.2.0` as the development branch since 2026-12-20,
+  after `release/0.1.0`, which is retired and frozen (#231); task, integration
   and synchronization pull requests, the label catalogue and issue forms
   with priorities, milestones, start dates and target end dates checked by
   Issue triage (#2, #8, #56, #70, #107, #205). *Keep milestones issue-only*
   runs on `pull_request`, since GitHub restricts `pull_request_target` on
   public repositories by default (#225). An unchanged sync pull
   request, whose head is the integration's merge commit, needs CI and names
-  the integration's review instead of a new one (#199).
+  the integration's review instead of a new one (#199). *Repository
+  integrity* never cancels the run of a pushed commit, and the
+  `workflow-invariants` gate checks that Dependabot targets the active
+  release branch (#231).
 - Scope and architecture for an Excel VBA engine with separate EU and Basel
   profiles, the VBA house style and the host conventions (#3, #6).
 - Licensing, provenance, security and synthetic-data policies under MPL-2.0

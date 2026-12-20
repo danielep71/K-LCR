@@ -13,7 +13,7 @@ repository analytics, not CI: it builds and tests nothing.
 The workflow does nothing until the repository variable `TRAFFIC_HISTORY` is
 `enabled`; until then its scheduled runs are skipped. It runs only from the
 default branch, `main`, so it is active only after an integration of
-`release/0.1.0` into `main` that I authorize
+the active release branch into `main` that I authorize
 ([GOVERNANCE.md](GOVERNANCE.md#-release-integration-and-synchronization)).
 Enable it in this order; *Activation state* below records where K-LCR stands.
 
