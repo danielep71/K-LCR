@@ -108,8 +108,8 @@ Liquidity Coverage Ratio that nothing validates.
   #16). The governance documents, the audits and the provenance record describe
   the closeout as delivered: v0.1.0 is closed without a release (#161). Its
   milestone stayed open on GitHub until I closed it on 2026-12-11, and the
-  records now give that date; the file audit no longer speaks of
-  assistants (#229).
+  records now give that date; three lines of the file audit are
+  reworded (#229).
 - This changelog and the release and milestone procedure in
   [RELEASING.md](RELEASING.md) (#20).
 - The opt-in **Traffic history** workflow and `tools/traffic_history.py`:
