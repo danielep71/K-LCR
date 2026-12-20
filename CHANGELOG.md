@@ -102,7 +102,7 @@ Liquidity Coverage Ratio that nothing validates.
   plan, with two illustrative cases (#11).
 - The project website, README branding and the social preview (#63, #18);
   the preview restyled to match my other engines, with the prototype's
-  demonstration figures (#185, #187).
+  demonstration figures (#185, #187), uploaded on 2026-12-11 (#229).
 - Repository settings: a portable register and a dated evidence record,
   including a demonstration that the required check blocks a merge (#90,
   #16). The governance documents, the audits and the provenance record describe
