@@ -1,5 +1,5 @@
 <!--
-  Base: release/0.1.0, the active release branch named in docs/GOVERNANCE.md,
+  Base: release/0.2.0, the active release branch named in docs/GOVERNANCE.md,
   for task PRs. main only for a release integration approved by me; main into
   the release branch only for a sync PR. State which route applies below.
   Write NOT RUN or NOT APPLICABLE with a reason; never claim evidence that
@@ -55,7 +55,7 @@ changes any file is reviewed as usual. -->
 
 ## ☑️ Checklist
 
-- [ ] The base follows docs/GOVERNANCE.md: release/0.1.0 for tasks; main only for an approved integration.
+- [ ] The base follows docs/GOVERNANCE.md: release/0.2.0 for tasks; main only for an approved integration.
 - [ ] Each linked issue has the assignee, exactly one priority label and a milestone; this PR has no milestone and carries the labels of its issue.
 - [ ] Scope is focused: no unrelated changes, local artifacts or generated output.
 - [ ] Documentation affected by the change is updated, and `CHANGELOG.md` has an `[Unreleased]` entry for a material change (or none is needed).

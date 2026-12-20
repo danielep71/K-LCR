@@ -89,7 +89,7 @@ repository checks:
 ```sh
 git clone https://github.com/danielep71/K-LCR.git
 cd K-LCR
-git switch release/0.1.0
+git switch release/0.2.0
 python tools/check.py --ci
 ```
 
@@ -152,7 +152,7 @@ production readiness is certified. EU and Basel rules must remain distinct;
 future calculations require source editions, reporting dates and parameter
 versions. All examples and test data must be synthetic.
 
-All development first targets `release/0.1.0`. Integration into `main`
+All development first targets `release/0.2.0`. Integration into `main`
 requires my explicit authorization; see [governance](docs/GOVERNANCE.md).
 
 ## 👤 Author

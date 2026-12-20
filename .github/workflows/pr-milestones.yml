@@ -12,8 +12,11 @@ on:
 
 permissions: {}
 
+# One group per pull request, so that events of different pull requests never
+# replace each other's pending run; every scan of all pull requests (schedule,
+# dispatch, push) shares one group of its own (#233).
 concurrency:
-  group: pr-milestones
+  group: pr-milestones-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'scan' }}
   cancel-in-progress: false
 
 jobs:
@@ -44,40 +47,68 @@ jobs:
           from urllib.error import HTTPError
           from urllib.request import Request, urlopen
 
+          # What GitHub answers when a run's token may not write the pull request.
+          READ_ONLY = "Resource not accessible by integration"
+
+          def read_only_run(repository, event):
+              """A run that GitHub gives a read-only token: a fork's or Dependabot's."""
+              pull = event.get("pull_request") or {}
+              head = ((pull.get("head") or {}).get("repo") or {}).get("full_name")
+              return head != repository or (event.get("sender") or {}).get("login") == "dependabot[bot]"
+
+          def refused_as_read_only(error):
+              if error.code != 403:
+                  return False
+              try:
+                  body = json.loads(error.read() or b"{}")
+              except ValueError:
+                  return False
+              return isinstance(body, dict) and body.get("message") == READ_ONLY
+
           def reconcile(request, repository, event):
+              """Remove every milestone the event concerns; return the summary lines."""
+              report = []
+
               def clear(number):
                   # Verify the live object before mutating the issues endpoint.
                   item = request("GET", f"/repos/{repository}/issues/{number}")
                   if "pull_request" not in item:
                       raise ValueError("Refusing to change an issue")
-                  if item.get("milestone") is not None:
-                      result = request("PATCH", f"/repos/{repository}/issues/{number}", {"milestone": None})
-                      if result.get("milestone") is not None:
-                          raise ValueError(f"PR #{number} still has a milestone")
-                      print(f"Removed milestone from PR #{number}")
+                  if item.get("milestone") is None:
+                      return
+                  request("PATCH", f"/repos/{repository}/issues/{number}", {"milestone": None})
+                  # Read the pull request again: the change must hold.
+                  if request("GET", f"/repos/{repository}/issues/{number}").get("milestone") is not None:
+                      raise ValueError(f"PR #{number} still has a milestone")
+                  print(f"Removed milestone from PR #{number}")
+                  report.append(f"- PR #{number}: milestone removed")
 
               if "pull_request" in event:
+                  number = int(event["number"])
                   try:
-                      clear(int(event["number"]))
+                      clear(number)
                   except HTTPError as error:
-                      # A fork's or Dependabot's run has a read-only token.
-                      if error.code != 403:
+                      # Only the expected refusal of a fork's or Dependabot's token.
+                      if not (read_only_run(repository, event) and refused_as_read_only(error)):
                           raise
-                      print(f"PR #{event['number']}: this run cannot change the pull request; "
+                      print(f"PR #{number}: this run cannot change the pull request; "
                             "the nightly run removes its milestone")
-                  return
+                      report.append(f"- PR #{number}: read-only token; the nightly run removes its milestone")
+                  return report or [f"- PR #{number}: no milestone"]
               # Traverse the full unfiltered PR collection so mutations cannot
               # shift pagination. This includes closed and merged PRs and bots.
+              scanned = 0
               for page in range(1, 101):
                   items = request("GET", f"/repos/{repository}/pulls?state=all&sort=created&direction=asc&per_page=100&page={page}")
                   if not isinstance(items, list):
                       raise ValueError("Malformed PR collection")
+                  scanned += len(items)
                   for item in items:
                       if item.get("milestone") is not None:
                           clear(int(item["number"]))
                   if len(items) < 100:
                       print("PR milestone reconciliation complete")
-                      return
+                      return report + [f"- {scanned} pull requests scanned"]
               raise ValueError("PR pagination exceeded 100 pages")
 
           def main():
@@ -96,7 +127,87 @@ jobs:
                   with urlopen(req, timeout=30) as response:
                       return json.load(response)
 
-              reconcile(request, repository, event)
+              report = reconcile(request, repository, event)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("## PR milestones\n\n" + "\n".join(report) + "\n")
+
+          if __name__ == "__main__":
+              main()
+          PY
+
+  watch:
+    name: Check the nightly scan
+    # The scan clears what a read-only run cannot. GitHub can stop running a
+    # schedule (after 60 days without activity, for example) without any
+    # failure, so every other run checks that a scan has succeeded lately.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Check the last scheduled scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+
+          # The scan runs daily; two days allow one run that GitHub drops.
+          LIMIT = timedelta(hours=48)
+
+          def watch(request, repository, branch, now):
+              """The summary line for the last successful scheduled scan; fail when it
+              is missing or older than LIMIT."""
+              runs = request("GET", f"/repos/{repository}/actions/workflows/pr-milestones.yml/runs"
+                                    f"?event=schedule&branch={quote(branch, safe='')}&status=success&per_page=1")
+              items = runs.get("workflow_runs") if isinstance(runs, dict) else None
+              if not isinstance(items, list):
+                  raise ValueError("Malformed workflow run list")
+              if not items:
+                  raise ValueError(f"No successful scheduled scan on {branch}; enable the workflow "
+                                   "and run it by hand")
+              started = datetime.fromisoformat(str(items[0]["created_at"]).replace("Z", "+00:00"))
+              age = now - started
+              hours = int(age.total_seconds() // 3600)
+              if age > LIMIT:
+                  raise ValueError(f"The last successful scheduled scan on {branch} started "
+                                   f"{started:%Y-%m-%d %H:%M} UTC, {hours} hours ago (limit "
+                                   f"{int(LIMIT.total_seconds() // 3600)}); enable the workflow "
+                                   "and run it by hand")
+              return (f"- Last successful scheduled scan on {branch}: "
+                      f"{started:%Y-%m-%d %H:%M} UTC, {hours} hours ago")
+
+          def main():
+              repository = os.environ["GITHUB_REPOSITORY"]
+              event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+
+              def request(method, path):
+                  headers = {
+                      "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  }
+                  req = Request(os.environ["GITHUB_API_URL"] + path, headers=headers, method=method)
+                  with urlopen(req, timeout=30) as response:
+                      return json.load(response)
+
+              status = 0
+              try:
+                  line = watch(request, repository, event["repository"]["default_branch"],
+                               datetime.now(timezone.utc))
+                  print(line)
+              except ValueError as error:
+                  line, status = f"- {error}", 1
+                  print(f"::error::{error}")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("## Nightly scan\n\n" + line + "\n")
+              raise SystemExit(status)
 
           if __name__ == "__main__":
               main()

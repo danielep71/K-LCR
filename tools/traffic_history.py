@@ -474,14 +474,15 @@ def number(row: Mapping[str, str], key: str) -> int | None:
     return int(row[key]) if row[key] else None
 
 
-def alert(data: Path, milestone_due: str) -> dict[str, str] | None:
+def alert(data: Path, milestone_due: str | None) -> dict[str, str] | None:
     """The alert issue for the latest snapshot, or None when nothing stands out.
 
     It compares the latest snapshot with the one before: a views spike, more
     stars or forks, or a referrer never seen before that brings at least
     NEW_REFERRER_VIEWS views. Clones never raise one (see SPIKE_GROWTH).
     Counts missing from the older snapshot (collected before they were
-    recorded) raise nothing.
+    recorded) raise nothing. The milestone is read only once an alert is due:
+    with nothing to report, a missing or overdue milestone is no error (#232).
     """
     snapshots = sorted(read_history(data / SNAPSHOTS), key=lambda row: row["snapshot_date"])
     if len(snapshots) < 2:
@@ -517,6 +518,9 @@ def alert(data: Path, milestone_due: str) -> dict[str, str] | None:
 
     # Issue triage requires a start date not after the target end date, and a
     # target end date before the milestone's due date.
+    if milestone_due is None:
+        raise TrafficError(f"an alert is due for {day}, but no open milestone is due after "
+                           "today to file it under; open a milestone with a later due date")
     if date.fromisoformat(milestone_due) <= date.fromisoformat(day):
         raise TrafficError(f"the milestone is due {milestone_due}, not after the snapshot "
                            f"date {day}; open a milestone with a later due date")
@@ -594,8 +598,9 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     alert_command = commands.add_parser(
         "alert", help="write the alert issue for the latest snapshot, if one is due")
     alert_command.add_argument("--data", type=Path, required=True)
-    alert_command.add_argument("--milestone-due", type=date.fromisoformat, required=True,
-                               help="due date of the milestone the issue goes into")
+    alert_command.add_argument("--milestone-due", type=date.fromisoformat,
+                               help="due date of the milestone the issue goes into; "
+                                    "without it, an alert that is due is an error")
     alert_command.add_argument("--output", type=Path, required=True,
                                help="JSON file for the issue's title and body; "
                                     "not written when no alert is due")
@@ -610,7 +615,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "alert":
         try:
-            issue = alert(args.data, args.milestone_due.isoformat())
+            due = args.milestone_due.isoformat() if args.milestone_due else None
+            issue = alert(args.data, due)
         except TrafficError as error:
             print(f"ERROR: {error}", file=sys.stderr)
             return 2

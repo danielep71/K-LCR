@@ -23,6 +23,17 @@ from typing import Any
 WORKFLOWS = Path(".github/workflows")
 DEPENDABOT = Path(".github/dependabot.yml")
 GOVERNANCE = Path("docs/GOVERNANCE.md")
+# A new commit on a pull request cancels the run of the commit it replaces.
+# Every other run has a group of its own, so a push is never cancelled, nor
+# replaced while it waits (#231).
+INTEGRITY_CONCURRENCY = {
+    "group": "repository-integrity-${{ github.event_name == 'pull_request' && "
+             "format('pr-{0}', github.event.pull_request.number) || "
+             "format('run-{0}', github.run_id) }}",
+    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+}
+# The active release branch, as the ownership section of GOVERNANCE.md names it.
+ACTIVE_BRANCH = re.compile(r"^All development goes first into \*\*(release/[^*\s]+)\*\*", re.M)
 SETTINGS = Path("docs/REPOSITORY_SETTINGS.md")
 
 SHA_PINNED = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}")
@@ -59,6 +70,21 @@ MILESTONES_EVENTS: dict[str, Any] = {
 }
 MILESTONES_IF = ("github.event_name == 'pull_request' || "
                  "github.event_name == 'schedule' || " + DEFAULT_BRANCH_REF)
+# One group per pull request; every scan shares another, never cancelled (#233).
+MILESTONES_CONCURRENCY = {
+    "group": "pr-milestones-${{ github.event_name == 'pull_request' && "
+             "format('pr-{0}', github.event.pull_request.number) || 'scan' }}",
+    "cancel-in-progress": False,
+}
+# Each job: (condition, permissions). `watch` fails when the nightly scan is
+# missing or late, so it runs on every event but the schedule itself.
+MILESTONES_JOBS: dict[str, tuple[str, dict[str, str]]] = {
+    "reconcile": (MILESTONES_IF, {"pull-requests": "write"}),
+    "watch": ("github.event_name != 'schedule'", {"actions": "read"}),
+}
+TRIAGE_FILE = "issue-triage.yml"
+# A milestone's state or due date changes the result of the milestone rules.
+TRIAGE_MILESTONE = {"types": ["created", "opened", "closed", "edited", "deleted"]}
 SCRIPT = re.compile(r"<<'PY'\n(.*)\nPY\s*$", re.S)
 
 # Ecosystems whose versions are pinned here, and where Dependabot must look.
@@ -196,6 +222,9 @@ def integrity_findings(workflows: Mapping[str, Workflow], governance: str,
         actual = on.get("push") if isinstance(on, Mapping) else on
         findings.append(f"{file}: `push` filters are {actual!r}; {GOVERNANCE} requires "
                         f"{expected!r} and no other filter")
+    if workflow.get("concurrency") != INTEGRITY_CONCURRENCY:
+        findings.append(f"{file}: concurrency must cancel only a superseded pull-request run, "
+                        f"as {INTEGRITY_CONCURRENCY!r}")
     return findings
 
 
@@ -252,6 +281,13 @@ def traffic_alert_findings(collect: Mapping[str, Any], alert: Mapping[str, Any])
             or "^[0-9a-f]{40}$" not in str(steps[history[0] - 1].get("run", "")):
         findings.append(f"{TRAFFIC_FILE}: an empty history-sha must stop the alert job before "
                         "its checkout")
+    # #232: the script decides whether an alert is due; the step may not fail
+    # on a missing milestone before running it.
+    script = "traffic_history.py alert"
+    runs = [str(step.get("run", "")) for step in steps if script in str(step.get("run", ""))]
+    if len(runs) != 1 or "exit 1" in runs[0].split(script)[0]:
+        findings.append(f"{TRAFFIC_FILE}: the alert step must run {script} before it can fail, "
+                        "so that a missing milestone fails only when an alert is due")
     return findings
 
 
@@ -276,10 +312,10 @@ def traffic_findings(workflows: Mapping[str, Workflow]) -> list[str]:
     return findings + traffic_credential_findings(collect) + traffic_alert_findings(collect, alert)
 
 
-def milestone_script(workflow: Workflow) -> str | None:
-    """The inline Python of pr-milestones.yml's only step, or None."""
-    reconcile = dict(jobs(workflow)).get("reconcile") or {}
-    steps = reconcile.get("steps") or []
+def milestone_script(workflow: Workflow, job_id: str = "reconcile") -> str | None:
+    """The inline Python of a pr-milestones.yml job's only step, or None."""
+    job = dict(jobs(workflow)).get(job_id) or {}
+    steps = job.get("steps") or []
     if len(steps) != 1 or not isinstance(steps[0], Mapping):
         return None
     match = SCRIPT.search(str(steps[0].get("run", "")))
@@ -295,30 +331,52 @@ def milestone_findings(workflows: Mapping[str, Workflow]) -> list[str]:
         findings.append(f"{MILESTONES_FILE}: events changed: {triggers(workflow)!r}")
     if workflow.get("permissions") != {}:
         findings.append(f"{MILESTONES_FILE}: workflow-level permissions must be {{}}")
+    if workflow.get("concurrency") != MILESTONES_CONCURRENCY:
+        findings.append(f"{MILESTONES_FILE}: concurrency must be one group per pull request "
+                        f"and one for the scans, as {MILESTONES_CONCURRENCY!r}")
     all_jobs = dict(jobs(workflow))
-    if list(all_jobs) != ["reconcile"]:
-        findings.append(f"{MILESTONES_FILE}: jobs must be exactly [reconcile], not {list(all_jobs)}")
-    job = all_jobs.get("reconcile", {})
-    if job.get("permissions") != {"pull-requests": "write"}:
-        findings.append(f"{MILESTONES_FILE}: reconcile's permissions must be pull-requests: write")
-    if squash(job.get("if", "")) != MILESTONES_IF:
-        findings.append(f"{MILESTONES_FILE}: reconcile's condition must be: {MILESTONES_IF}")
-    steps = job.get("steps") or []
-    step = steps[0] if len(steps) == 1 and isinstance(steps[0], Mapping) else {}
-    if not step or "uses" in step or "run" not in step:
-        findings.append(f"{MILESTONES_FILE}: reconcile must have a single inline `run` step")
-    elif "${{" in str(step["run"]):
-        findings.append(f"{MILESTONES_FILE}: the inline code contains `${{{{`")
-    elif milestone_script(workflow) is None:
-        findings.append(f"{MILESTONES_FILE}: no `<<'PY'` Python script in the step")
+    if list(all_jobs) != list(MILESTONES_JOBS):
+        findings.append(f"{MILESTONES_FILE}: jobs must be exactly {list(MILESTONES_JOBS)}, "
+                        f"not {list(all_jobs)}")
+    for job_id, (condition, permissions) in MILESTONES_JOBS.items():
+        job = all_jobs.get(job_id, {})
+        if job.get("permissions") != permissions:
+            findings.append(f"{MILESTONES_FILE}: {job_id}'s permissions must be {permissions!r}")
+        if squash(job.get("if", "")) != condition:
+            findings.append(f"{MILESTONES_FILE}: {job_id}'s condition must be: {condition}")
+        steps = job.get("steps") or []
+        step = steps[0] if len(steps) == 1 and isinstance(steps[0], Mapping) else {}
+        if not step or "uses" in step or "run" not in step:
+            findings.append(f"{MILESTONES_FILE}: {job_id} must have a single inline `run` step")
+        elif "${{" in str(step["run"]):
+            findings.append(f"{MILESTONES_FILE}: {job_id}'s inline code contains `${{{{`")
+        elif milestone_script(workflow, job_id) is None:
+            findings.append(f"{MILESTONES_FILE}: no `<<'PY'` Python script in {job_id}'s step")
     return findings
 
 
-def dependabot_findings(config: Any) -> list[str]:
+def triage_findings(workflows: Mapping[str, Workflow]) -> list[str]:
+    workflow = workflows.get(TRIAGE_FILE)
+    if workflow is None:
+        return [f"{TRIAGE_FILE}: not found"]
+    on = triggers(workflow)
+    milestone = on.get("milestone") if isinstance(on, Mapping) else None
+    if not isinstance(milestone, Mapping) or sorted(milestone.get("types") or []) != sorted(
+            TRIAGE_MILESTONE["types"]):
+        return [f"{TRIAGE_FILE}: the `milestone` event must have the types "
+                f"{TRIAGE_MILESTONE['types']}, not {milestone!r}"]
+    return []
+
+
+def dependabot_findings(config: Any, governance: str) -> list[str]:
     updates = config.get("updates") if isinstance(config, Mapping) else None
     if not isinstance(updates, list):
         return [f"{DEPENDABOT}: no updates list"]
     findings = []
+    active = ACTIVE_BRANCH.search(governance)
+    if not active:
+        findings.append(f"{GOVERNANCE}: no 'All development goes first into **release/...**' "
+                        "line naming the active release branch")
     count = Counter(str(update.get("package-ecosystem")) for update in updates)
     for ecosystem, directory in PINNED_ECOSYSTEMS.items():
         if count[ecosystem] != 1:
@@ -331,6 +389,9 @@ def dependabot_findings(config: Any) -> list[str]:
         ecosystem = update.get("package-ecosystem")
         if "milestone" in update:
             findings.append(f"{DEPENDABOT}: `{ecosystem}` sets a milestone")
+        if active and update.get("target-branch") != active.group(1):
+            findings.append(f"{DEPENDABOT}: `{ecosystem}` targets {update.get('target-branch')!r}; "
+                            f"{GOVERNANCE} names the active release branch {active.group(1)!r}")
         priorities = sorted(str(label) for label in update.get("labels") or []
                             if PRIORITY.fullmatch(str(label)))
         if priorities != ["P3"]:
@@ -346,8 +407,9 @@ def findings_for(workflows: Mapping[str, Workflow], dependabot: Any, governance:
         findings += action_findings(name, workflow) + permission_findings(name, workflow)
     findings += integrity_findings(workflows, governance, settings)
     findings += labels_sync_findings(workflows) + milestone_findings(workflows)
+    findings += triage_findings(workflows)
     findings += traffic_findings(workflows)
-    findings += dependabot_findings(dependabot)
+    findings += dependabot_findings(dependabot, governance)
     return findings
 
 

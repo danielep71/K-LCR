@@ -67,14 +67,21 @@ Liquidity Coverage Ratio that nothing validates.
 
 ### Added
 
-- Governance: `release/0.1.0` as the development branch, task, integration
+- Governance: `release/0.2.0` as the development branch since 2026-12-20,
+  after `release/0.1.0`, which is retired and frozen (#231); task, integration
   and synchronization pull requests, the label catalogue and issue forms
   with priorities, milestones, start dates and target end dates checked by
   Issue triage (#2, #8, #56, #70, #107, #205). *Keep milestones issue-only*
   runs on `pull_request`, since GitHub restricts `pull_request_target` on
   public repositories by default (#225). An unchanged sync pull
   request, whose head is the integration's merge commit, needs CI and names
-  the integration's review instead of a new one (#199).
+  the integration's review instead of a new one (#199). *Repository
+  integrity* never cancels the run of a pushed commit, and the
+  `workflow-invariants` gate checks that Dependabot targets the active
+  release branch (#231). *Keep milestones issue-only* has a concurrency
+  group per pull request, accepts only the read-only token's HTTP 403, reads
+  each change back and fails when the daily run is missing or late; Issue
+  triage also runs on milestone events (#233).
 - Scope and architecture for an Excel VBA engine with separate EU and Basel
   profiles, the VBA house style and the host conventions (#3, #6).
 - Licensing, provenance, security and synthetic-data policies under MPL-2.0
@@ -102,18 +109,23 @@ Liquidity Coverage Ratio that nothing validates.
   plan, with two illustrative cases (#11).
 - The project website, README branding and the social preview (#63, #18);
   the preview restyled to match my other engines, with the prototype's
-  demonstration figures (#185, #187).
+  demonstration figures (#185, #187), uploaded on 2026-12-11 (#229).
 - Repository settings: a portable register and a dated evidence record,
   including a demonstration that the required check blocks a merge (#90,
   #16). The governance documents, the audits and the provenance record describe
-  the closeout as delivered: v0.1.0 is closed without a release (#161).
+  the closeout as delivered: v0.1.0 is closed without a release (#161). Its
+  milestone stayed open on GitHub until I closed it on 2026-12-11, and the
+  records now give that date; three lines of the file audit are
+  reworded (#229).
 - This changelog and the release and milestone procedure in
   [RELEASING.md](RELEASING.md) (#20).
 - The opt-in **Traffic history** workflow and `tools/traffic_history.py`:
   daily traffic, stars, forks, watchers and open issues merged into CSV files
   on the data-only `traffic-history` branch, badge files and a traffic alert
   issue ([TRAFFIC.md](docs/TRAFFIC.md)), with three traffic badges in the
-  README. It is active on `main` since 2026-11-05 (#17).
+  README. It is active on `main` since 2026-11-05 (#17). The alert job needs
+  an open milestone due after the day it runs only when an alert is due
+  (#232).
 - The `binaries` gate: every tracked binary is a byte-preserved regulatory
   source, a UserForm `.frx` or listed with its SHA-256 in
   `.github/binary-allowlist.json`; and the
