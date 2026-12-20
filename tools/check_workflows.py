@@ -252,6 +252,13 @@ def traffic_alert_findings(collect: Mapping[str, Any], alert: Mapping[str, Any])
             or "^[0-9a-f]{40}$" not in str(steps[history[0] - 1].get("run", "")):
         findings.append(f"{TRAFFIC_FILE}: an empty history-sha must stop the alert job before "
                         "its checkout")
+    # #232: the script decides whether an alert is due; the step may not fail
+    # on a missing milestone before running it.
+    script = "traffic_history.py alert"
+    runs = [str(step.get("run", "")) for step in steps if script in str(step.get("run", ""))]
+    if len(runs) != 1 or "exit 1" in runs[0].split(script)[0]:
+        findings.append(f"{TRAFFIC_FILE}: the alert step must run {script} before it can fail, "
+                        "so that a missing milestone fails only when an alert is due")
     return findings
 
 

@@ -169,8 +169,9 @@ python tools/traffic_history.py alert --data data --milestone-due 2026-11-20 --o
 `init` creates missing history files with their headers; `merge` validates the
 API responses and the stored files, then merges one collection idempotently
 and rewrites the badge files; `alert` writes one alert issue when traffic
-stands out. `test_traffic_history.py` covers the merge rules, refusals,
-badges and alerts, and checks that an alert issue passes Issue triage.
+stands out, and needs `--milestone-due` only then (#232).
+`test_traffic_history.py` covers the merge rules, refusals, badges and alerts,
+and checks that an alert issue passes Issue triage.
 
 ## 🔧 Tool versions
 

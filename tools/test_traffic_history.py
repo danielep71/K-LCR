@@ -434,6 +434,18 @@ class AlertTests(unittest.TestCase):
                 with self.assertRaisesRegex(TrafficError, "not after the snapshot date 2026-10-14"):
                     traffic_history.alert(ws.data, due)
 
+    def test_no_milestone_is_needed_without_an_alert(self) -> None:
+        # #232: with nothing to report, a missing milestone is no error.
+        with workspace() as ws:
+            self.history(ws, (50, 20, 1), (50, 20, 1))
+            self.assertIsNone(traffic_history.alert(ws.data, None))
+
+    def test_an_alert_without_a_milestone_is_refused(self) -> None:
+        with workspace() as ws:
+            self.history(ws, (50, 20, 1), (150, 40, 2))
+            with self.assertRaisesRegex(TrafficError, "no open milestone is due after today"):
+                traffic_history.alert(ws.data, None)
+
     def test_a_spike_needs_double_and_the_minimum_growth(self) -> None:
         with workspace() as ws:
             # Views double (40 to 80) but grow by less than 100: no spike.
@@ -511,6 +523,23 @@ class AlertTests(unittest.TestCase):
                 self.assertEqual(traffic_history.main(arguments), 0)
             self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["title"],
                              "Traffic alert: 2026-10-15")
+
+
+    def test_alert_command_needs_a_milestone_only_for_an_alert(self) -> None:
+        with workspace() as ws:
+            self.history(ws, (50, 20, 1), (50, 20, 1))
+            output = ws.raw.parent / "alert.json"
+            arguments = ["alert", "--data", str(ws.data), "--output", str(output)]
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(traffic_history.main(arguments), 0)
+            self.assertFalse(output.exists())
+            ws.collect([("2026-10-15", 500, 1)], clones=[("2026-10-15", 20, 1)])
+            ws.merge("2026-10-15T06:00:00")
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                self.assertEqual(traffic_history.main(arguments), 2)
+            self.assertIn("no open milestone is due after today", errors.getvalue())
+            self.assertFalse(output.exists())
 
 
 class FailureTests(unittest.TestCase):

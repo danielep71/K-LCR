@@ -116,7 +116,9 @@ Liquidity Coverage Ratio that nothing validates.
   daily traffic, stars, forks, watchers and open issues merged into CSV files
   on the data-only `traffic-history` branch, badge files and a traffic alert
   issue ([TRAFFIC.md](docs/TRAFFIC.md)), with three traffic badges in the
-  README. It is active on `main` since 2026-11-05 (#17).
+  README. It is active on `main` since 2026-11-05 (#17). The alert job needs
+  an open milestone due after the day it runs only when an alert is due
+  (#232).
 - The `binaries` gate: every tracked binary is a byte-preserved regulatory
   source, a UserForm `.frx` or listed with its SHA-256 in
   `.github/binary-allowlist.json`; and the
