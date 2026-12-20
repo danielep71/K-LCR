@@ -78,7 +78,10 @@ Liquidity Coverage Ratio that nothing validates.
   the integration's review instead of a new one (#199). *Repository
   integrity* never cancels the run of a pushed commit, and the
   `workflow-invariants` gate checks that Dependabot targets the active
-  release branch (#231).
+  release branch (#231). *Keep milestones issue-only* has a concurrency
+  group per pull request, accepts only the read-only token's HTTP 403, reads
+  each change back and fails when the daily run is missing or late; Issue
+  triage also runs on milestone events (#233).
 - Scope and architecture for an Excel VBA engine with separate EU and Basel
   profiles, the VBA house style and the host conventions (#3, #6).
 - Licensing, provenance, security and synthetic-data policies under MPL-2.0
