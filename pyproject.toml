@@ -1,4 +1,5 @@
-# Quality settings for the repository's Python tooling (tools/). The tooling
+# Quality settings for the repository's Python code: the tooling and its tests
+# (tools/) and the derivation scripts of the test cases (tests/). The tooling
 # needs only the standard library, except PyYAML for check_workflows.py and
 # check_issues.py --check-config, openpyxl for build_template.py and its test,
 # and LibreOffice's Python bridge for build_xlsm.py and run_lo_test.py. Ruff,
@@ -18,9 +19,11 @@ max-complexity = 15
 
 [tool.mypy]
 python_version = "3.13"
-files = ["tools"]
+files = ["tools", "tests"]
 pretty = true
 show_error_codes = true
 warn_unused_configs = true
-# Every module, tests included, is held to the full strict bundle.
+# Every module under tools/ and tests/, the tool tests (tools/test_*.py)
+# included, is held to the full strict bundle. tools/check.py runs Ruff on the
+# same two folders.
 strict = true

@@ -14,13 +14,13 @@ from decimal import Decimal
 from pathlib import Path
 
 
-def rows(path):
+def rows(path: Path) -> list[dict[str, str]]:
     with open(path, encoding="utf-8-sig", newline="") as handle:
         return list(csv.DictReader(handle, delimiter=";"))
 
 
-def main(folder):
-    folder = Path(folder)
+def main(argument: str) -> None:
+    folder = Path(argument)
     market_value = sum((Decimal(row["market_value"]) for row in rows(folder / "assets.csv")), Decimal(0))
     outflows = sum((Decimal(row["amount"]) for row in rows(folder / "flows.csv") if row["direction"] == "OUTFLOW"),
                    Decimal(0))

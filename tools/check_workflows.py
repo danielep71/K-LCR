@@ -37,6 +37,11 @@ ACTIVE_BRANCH = re.compile(r"^All development goes first into \*\*(release/[^*\s
 SETTINGS = Path("docs/REPOSITORY_SETTINGS.md")
 
 SHA_PINNED = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}")
+# Each setup action and the input that must name one exact patch release, the
+# same in every workflow, so a new upstream release never changes a run (#234).
+TOOLCHAIN_INPUTS = {"actions/setup-python": "python-version",
+                    "actions/setup-node": "node-version"}
+EXACT_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 DEFAULT_BRANCH_REF = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
 # The whole condition, so that `||` or an extra clause cannot weaken it.
 LABELS_IF = "github.event_name != 'pull_request' && " + DEFAULT_BRANCH_REF
@@ -174,6 +179,33 @@ def action_findings(name: str, workflow: Workflow) -> list[str]:
                 if (step.get("with") or {}).get("persist-credentials") is not False:
                     findings.append(f"{name}: job {job_id} step {i}: actions/checkout without "
                                     "persist-credentials: false")
+    return findings
+
+
+def toolchain_steps(workflow: Workflow) -> Iterator[tuple[str, int, str, Any]]:
+    """Each setup-python or setup-node step: job id, step number, input name, value."""
+    for job_id, job in jobs(workflow):
+        for i, step in enumerate(job.get("steps") or [], 1):
+            if not isinstance(step, Mapping):
+                continue
+            key = TOOLCHAIN_INPUTS.get(str(step.get("uses", "")).split("@")[0])
+            if key is not None:
+                inputs = step.get("with")
+                yield job_id, i, key, inputs.get(key) if isinstance(inputs, Mapping) else None
+
+
+def toolchain_findings(workflows: Mapping[str, Workflow]) -> list[str]:
+    findings = []
+    pins: dict[str, set[str]] = {}
+    for name, workflow in sorted(workflows.items()):
+        for job_id, i, key, version in toolchain_steps(workflow):
+            if isinstance(version, str) and EXACT_VERSION.fullmatch(version):
+                pins.setdefault(key, set()).add(version)
+            else:
+                findings.append(f"{name}: job {job_id} step {i}: {key} {version!r} is not "
+                                "an exact patch release")
+    findings += [f"workflows: {key} differs between steps: {sorted(versions)}"
+                 for key, versions in sorted(pins.items()) if len(versions) > 1]
     return findings
 
 
@@ -486,6 +518,7 @@ def findings_for(workflows: Mapping[str, Workflow], dependabot: Any, governance:
     findings = []
     for name, workflow in sorted(workflows.items()):
         findings += action_findings(name, workflow) + permission_findings(name, workflow)
+    findings += toolchain_findings(workflows)
     findings += integrity_findings(workflows, governance, settings)
     findings += labels_sync_findings(workflows) + milestone_findings(workflows)
     findings += triage_findings(workflows)

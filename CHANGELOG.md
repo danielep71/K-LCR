@@ -93,7 +93,10 @@ Liquidity Coverage Ratio that nothing validates.
   #12). The validators accept only `YYYY-MM-DD` dates in range and integer
   versions, match patterns against the whole value, and exit 2 when they
   could not run (#159). The required check runs on a pull request to any
-  base and on pushes to `main` and `release/**` only (#198).
+  base and on pushes to `main` and `release/**` only (#198). Ruff and strict
+  mypy cover the derivation scripts in `tests/` as well as `tools/`, and every
+  workflow runs the same exact Python and Node.js patch releases, which
+  `workflow-invariants` holds (#234).
 - The regulatory source register and applicability map for both profiles,
   with stored EU source copies and my applicability decisions A01 to A09
   (#9, #126, #129).
