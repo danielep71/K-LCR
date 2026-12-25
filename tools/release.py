@@ -334,8 +334,13 @@ def asset_findings(release: dict[str, Any], tag: Tag, download: Download,
 
 
 def milestone_findings(api: Api, repository: str, tag: Tag) -> list[str]:
+    milestones: list[dict[str, Any]] = []
     try:
-        milestones = api(f"repos/{repository}/milestones?state=all&per_page=100")
+        for page in range(1, 101):
+            batch = api(f"repos/{repository}/milestones?state=all&per_page=100&page={page}")
+            milestones += batch
+            if len(batch) < 100:
+                break
     except ApiError as error:
         return [f"the milestones could not be read: {error}"]
     matching = [m for m in milestones if str(m.get("title", "")).startswith(f"{tag.name} - ")]

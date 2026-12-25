@@ -65,7 +65,7 @@ def responses() -> dict[str, Any]:
             "draft": False, "prerelease": False, "name": "v1.2.0 - Milestone title",
             "body": f"Candidate `{COMMIT}`.",
             "assets": [{"name": BUNDLE, "id": 1}, {"name": "SHA256SUMS", "id": 2}]},
-        f"repos/{REPO}/milestones?state=all&per_page=100": [
+        f"repos/{REPO}/milestones?state=all&per_page=100&page=1": [
             {"title": "v1.2.0 - Milestone title", "state": "closed", "open_issues": 0},
             {"title": "v1.1.0 - Older", "state": "open", "open_issues": 3}],
     }
@@ -321,7 +321,7 @@ class VerifyTests(unittest.TestCase):
 
     def test_milestone(self) -> None:
         milestones: list[dict[str, Any]] = self.gh.api_data[
-            f"repos/{REPO}/milestones?state=all&per_page=100"]
+            f"repos/{REPO}/milestones?state=all&per_page=100&page=1"]
         milestones[0]["state"] = "open"
         self.assertRefused("is not closed")
         milestones[0].update(state="closed", open_issues=1)
@@ -331,6 +331,16 @@ class VerifyTests(unittest.TestCase):
         milestones.append({"title": "v1.2.0 - Twice", "state": "closed", "open_issues": 0})
         milestones.append({"title": "v1.2.0 - Again", "state": "closed", "open_issues": 0})
         self.assertRefused("2 milestones")
+
+    def test_milestone_on_a_later_page(self) -> None:
+        first = f"repos/{REPO}/milestones?state=all&per_page=100&page=1"
+        later = self.gh.api_data[first]
+        self.gh.api_data[first] = [{"title": f"v0.{n}.0 - Old", "state": "closed",
+                                    "open_issues": 0} for n in range(100)]
+        self.gh.api_data[f"repos/{REPO}/milestones?state=all&per_page=100&page=2"] = later
+        self.assertEqual(self.gh.verify(), [])
+        del self.gh.api_data[f"repos/{REPO}/milestones?state=all&per_page=100&page=2"]
+        self.assertRefused("the milestones could not be read")
 
 
 class BundleTests(unittest.TestCase):
