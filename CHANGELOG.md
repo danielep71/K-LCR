@@ -135,7 +135,9 @@ Liquidity Coverage Ratio that nothing validates.
   source, a UserForm `.frx` or listed with its SHA-256 in
   `.github/binary-allowlist.json`; and the
   [file audit](docs/release/FILE_AUDIT_v0.1.0.md) of every tracked file, with
-  its findings and their disposition (#21).
+  its findings and their disposition (#21). Registry Editor exports (`.reg`)
+  are binary too, so Git never converts the line endings of a UTF-16 export
+  (#235).
 - The [documentation audit](docs/release/DOC_AUDIT_v0.1.0.md): every
   document, comment and docstring compared with the implemented behaviour, its
   findings fixed or recorded; the tracked-text check now also covers HTML,

@@ -79,8 +79,18 @@
 *.psm1  text eol=crlf
 *.psd1  text eol=crlf
 *.vbs   text eol=crlf
-*.reg   text eol=crlf
 *.ini   text eol=crlf
+
+
+#------------------------------------------------------------------------------
+# REGISTRY EXPORTS
+#------------------------------------------------------------------------------
+# Registry Editor exports UTF-16LE with a byte-order mark by default. Git's
+# line-ending conversion works on single bytes, so a text rule such as
+# `eol=crlf` would corrupt such a file on commit or checkout (#235). Keep every
+# .reg file byte for byte: like any binary file, a tracked one needs an entry in
+# .github/binary-allowlist.json (tools/check_binaries.py).
+*.reg   opaque
 
 
 #------------------------------------------------------------------------------

@@ -144,7 +144,8 @@ trim_trailing_whitespace = true
 # WINDOWS-NATIVE SCRIPTS / HOST-SENSITIVE TEXT
 #------------------------------------------------------------------------------
 # Do not force an encoding: some Windows-native formats remain host-specific.
-[*.{bat,cmd,ps1,psm1,psd1,vbs,reg,ini}]
+# Registry exports (.reg) are kept byte for byte by .gitattributes (#235).
+[*.{bat,cmd,ps1,psm1,psd1,vbs,ini}]
 end_of_line = crlf
 insert_final_newline = true
 trim_trailing_whitespace = true

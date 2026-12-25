@@ -8,8 +8,9 @@ tracked source remains text first; a workbook is a host artifact, not the
 canonical calculation source.
 
 - Git stores text with LF. Exported `.bas`, `.cls` and `.frm` files check out
-  with CRLF for Windows desktop Excel. `.frx` companions and Office packages
-  are binary. Documentation, configuration, Python and JavaScript check out
+  with CRLF for Windows desktop Excel. `.frx` companions, Office packages and
+  Registry Editor exports (`.reg`, UTF-16 by default) are binary, so Git never
+  converts their line endings (#235). Documentation, configuration, Python and JavaScript check out
   with LF. `.editorconfig` guides editors; `.gitattributes` controls Git.
 - No VBA encoding conversion is configured. A supported-host round trip of
   the ASCII sources passed on 2026-12-11 (#14, #15): the modules exported
