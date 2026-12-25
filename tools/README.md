@@ -41,7 +41,7 @@ versions; each gate also writes `<gate>.log`.
 
 | Gate | Checks |
 | --- | --- |
-| `tool-tests` | Unit tests of the tooling (`tools/test_*.py`): this runner's status, report and missing-tool rules, the issue-triage rules, the workflow invariants, the contract and case checkers, the binary-file, changelog and traffic-history rules, the VBA checks' valid and invalid fixtures (`test_check_vba.py`), the static consistency of the VBA test harness and its example suite (`test_vba_harness.py`: counts, identifiers, documented records, no host object), the component manifest's valid and invalid fixtures (`test_check_vba_manifest.py`), the Excel-run evidence checker on a complete synthetic folder and one change per rule (`test_check_excel_run.py`), the prototype's Python model and source check (`test_lcr_spec.py`, `test_check_source.py`), and its build tools: a rebuild of the template equals the tracked file part by part, with fixed dates and no author (`test_build_template.py`, which needs openpyxl: skipped locally without it, run on GitHub Actions), and the parts of the workbook builder and the LibreOffice smoke test that need no LibreOffice (`test_build_xlsm.py`). |
+| `tool-tests` | Unit tests of the tooling (`tools/test_*.py`): this runner's status, report and missing-tool rules, the issue-triage rules, the workflow invariants, the contract and case checkers, the binary-file, changelog, traffic-history and release rules (`test_release.py`), the VBA checks' valid and invalid fixtures (`test_check_vba.py`), the static consistency of the VBA test harness and its example suite (`test_vba_harness.py`: counts, identifiers, documented records, no host object), the component manifest's valid and invalid fixtures (`test_check_vba_manifest.py`), the Excel-run evidence checker on a complete synthetic folder and one change per rule (`test_check_excel_run.py`), the prototype's Python model and source check (`test_lcr_spec.py`, `test_check_source.py`), and its build tools: a rebuild of the template equals the tracked file part by part, with fixed dates and no author (`test_build_template.py`, which needs openpyxl: skipped locally without it, run on GitHub Actions), and the parts of the workbook builder and the LibreOffice smoke test that need no LibreOffice (`test_build_xlsm.py`). |
 | `labels-sync-self-test` | The label synchronizer's validation and reconciliation fixtures. |
 | `labels-manifest` | `.github/labels.json` is a valid schema-2 catalogue: one `labels` list, no overlays. |
 | `labels-drift-self-test` | The read-only drift detector's fixtures. |
@@ -53,7 +53,7 @@ versions; each gate also writes `<gate>.log`.
 | `mypy` | `mypy --strict` over `tools/`, tests included. |
 | `mypy-strict-probe` | Strict mode is active: an annotated function passes and the same function without annotations is rejected. |
 | `actionlint` | Syntax, expressions and shell scripts of every workflow. |
-| `workflow-invariants` | The project rules for every workflow (`.yml` and `.yaml`) and Dependabot (`check_workflows.py`, PyYAML): every `uses:` pinned to a 40-character SHA; checkouts with `persist-credentials: false`; workflow-level `permissions` without write access; `timeout-minutes` on every job; write permissions only for `labels-sync.yml`/`reconcile` (issues), `pr-milestones.yml`/`reconcile` (pull-requests), `traffic-history.yml`/`collect` (contents) and `traffic-history.yml`/`alert` (issues); the `Repository integrity` job matches the required check in `docs/GOVERNANCE.md` and `docs/REPOSITORY_SETTINGS.md`, with no `if` or `strategy`, running on a pull request to any base (no `pull_request` filter) and on pushes to the protected branches only (`push` filtered to exactly the branches the rulesets apply to), with a concurrency that cancels only a superseded pull-request run, so a pushed commit always keeps its result (#231); the label reconcile job keeps its exact condition (not a pull request and the default branch); `pr-milestones.yml` keeps its events (`pull_request`, never `pull_request_target`), a concurrency group per pull request and one for the scans, and exactly two jobs, each with its permissions, condition and single inline script: `reconcile` (pull-requests: write) and `watch` (actions: read, every event but the schedule) (#233); `issue-triage.yml` runs on every `milestone` event type (#233); `traffic-history.yml` keeps its two jobs, the `analytics` environment and opt-in default-branch condition of `collect`, the App key in its two steps and the App token in the fetch step only, which runs no repository code, and an `alert` job with no environment or secret that reads the commit its collection wrote; Dependabot covers GitHub Actions (`/`) and pip (`/tools`) once each, sets no milestone and exactly `P3`, and targets the active release branch that `docs/GOVERNANCE.md` names (#231). Without PyYAML it fails on GitHub Actions and is NOT RUN locally. `test_check_workflows.py` mutates each rule and runs the two milestone scripts against a fake API. |
+| `workflow-invariants` | The project rules for every workflow (`.yml` and `.yaml`) and Dependabot (`check_workflows.py`, PyYAML): every `uses:` pinned to a 40-character SHA; checkouts with `persist-credentials: false`; workflow-level `permissions` without write access; `timeout-minutes` on every job; write permissions only for `labels-sync.yml`/`reconcile` (issues), `pr-milestones.yml`/`reconcile` (pull-requests), `traffic-history.yml`/`collect` (contents), `traffic-history.yml`/`alert` (issues), `release.yml`/`build` (id-token, attestations) and `release.yml`/`draft` (contents); the `Repository integrity` job matches the required check in `docs/GOVERNANCE.md` and `docs/REPOSITORY_SETTINGS.md`, with no `if` or `strategy`, running on a pull request to any base (no `pull_request` filter) and on pushes to the protected branches only (`push` filtered to exactly the branches the rulesets apply to), with a concurrency that cancels only a superseded pull-request run, so a pushed commit always keeps its result (#231); the label reconcile job keeps its exact condition (not a pull request and the default branch); `pr-milestones.yml` keeps its events (`pull_request`, never `pull_request_target`), a concurrency group per pull request and one for the scans, and exactly two jobs, each with its permissions, condition and single inline script: `reconcile` (pull-requests: write) and `watch` (actions: read, every event but the schedule) (#233); `issue-triage.yml` runs on every `milestone` event type (#233); `traffic-history.yml` keeps its two jobs, the `analytics` environment and opt-in default-branch condition of `collect`, the App key in its two steps and the App token in the fetch step only, which runs no repository code, and an `alert` job with no environment or secret that reads the commit its collection wrote; `release.yml` runs only on a pushed `v*` tag, with workflow-level `permissions: {}`, one never-cancelled concurrency group per tag, and exactly the jobs `check`, `build` and `draft`, in that order, each with its exact permissions and no `if`, `environment` or `continue-on-error`; no step publishes or edits a release, uploads to one, pushes or creates a tag, changes the repository or writes through `gh api`; only `draft` runs `gh release`, once, as `create` with `--draft` and `--verify-tag`, uses no action but `actions/download-artifact` and runs no repository code (#137); Dependabot covers GitHub Actions (`/`) and pip (`/tools`) once each, sets no milestone and exactly `P3`, and targets the active release branch that `docs/GOVERNANCE.md` names (#231). Without PyYAML it fails on GitHub Actions and is NOT RUN locally. `test_check_workflows.py` mutates each rule and runs the two milestone scripts against a fake API. |
 | `data-contract` | Every synthetic run in `tests/contract/` gives exactly the findings, and the passing runs exactly the reconciliation, recorded in `tests/contract/expected.json`; each run is validated twice and must give the same report (`check_contract.py --check-fixtures`). The input contract is [docs/methodology/DATA_CONTRACT.md](../docs/methodology/DATA_CONTRACT.md). |
 | `parameter-result-contract` | Every parameter-set and result example in `tests/parameters/` gives exactly the findings recorded in `tests/parameters/expected.json` (`check_parameters.py --check-fixtures`). The contract is [docs/methodology/PARAMETERS_AND_RESULTS.md](../docs/methodology/PARAMETERS_AND_RESULTS.md). |
 | `test-cases` | Every registered case in `tests/cases/` follows [TEST_CASES.md](../docs/methodology/TEST_CASES.md): metadata, expected outputs, reference classes, tolerances and derivation scripts, which may import the standard library only. It executes the input-contract assertions and the derivation scripts, and reports the result figures as registered, not executed (`check_test_cases.py`). |
@@ -172,6 +172,55 @@ and rewrites the badge files; `alert` writes one alert issue when traffic
 stands out, and needs `--milestone-due` only then (#232).
 `test_traffic_history.py` covers the merge rules, refusals, badges and alerts,
 and checks that an alert issue passes Issue triage.
+
+## 🚀 Release tooling
+
+`release.py` automates the tag and publication checks of
+[RELEASING.md](../RELEASING.md), steps 5 and 6. It reads GitHub through the
+GitHub CLI (`gh api`, REST only, and `gh attestation verify`), so it needs
+`gh`, signed in; it never creates, changes or deletes anything on GitHub.
+
+```sh
+python tools/release.py rehearse --tag vX.Y.Z --commit FULL_SHA --message-file MESSAGE
+python tools/release.py check-tag --tag vX.Y.Z
+python tools/release.py bundle --commit FULL_SHA --version X.Y.Z --output dist
+python tools/release.py verify --tag vX.Y.Z
+```
+
+- `check-tag` refuses a tag unless it is annotated and named `vX.Y.Z` with a
+  message starting `vX.Y.Z - `; `X.Y.Z` is the newest dated release of
+  `CHANGELOG.md` and the content of `VERSION` at the tagged commit; the
+  commit is on `main`; the message names it on its `Candidate` line and has a
+  `Deviations:` line; and a `Repository integrity` check run by GitHub
+  Actions succeeded on it. The workflow also passes `--expect-commit`,
+  `--notes` and `--github-output`.
+- `rehearse` runs the same checks on a commit and a message file, with no
+  tag, so a non-release ref shows each refusal.
+- `bundle` writes `K-LCR-X.Y.Z-source.tar.gz` from `git archive` of the
+  commit, gzipped with no file name and a zero time stamp, and `SHA256SUMS`.
+  It archives the commit twice and stops unless both are identical.
+- `verify` checks a published release: the tag checks; the release is
+  published, titled with the tag's first line and names the candidate in
+  its notes; its assets are exactly the bundle and `SHA256SUMS`, with
+  matching hashes; each asset has an attestation from
+  `.github/workflows/release.yml` for that tag; and the milestone whose
+  title starts with `vX.Y.Z - ` is closed with no open issue.
+
+Exit code 0 means PASS, 1 a refusal and 2 a command that could not run.
+
+The **Release draft** workflow (`.github/workflows/release.yml`) runs on a
+pushed `v*` tag. Its jobs run in order: `check` (contents and checks: read)
+runs `check-tag`; `build` (contents: read, id-token and attestations: write)
+runs `bundle` and attests both files with
+`actions/attest-build-provenance`; `draft` (contents: write) checks the
+files against `SHA256SUMS`, refuses when the tag already has a release and
+runs `gh release create --draft --verify-tag`. `draft` uses no action but
+`actions/download-artifact` and runs no repository code.
+
+`test_release.py` covers each refusal of `check-tag` and `verify` against a
+fake API, the notes, and two byte-identical bundles from a temporary
+repository. What it cannot show: a run on a real tag, a published release
+and a real attestation. The first release is their first run.
 
 ## 🔧 Tool versions
 

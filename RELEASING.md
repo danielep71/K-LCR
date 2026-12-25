@@ -48,7 +48,7 @@ certifies a regulatory interpretation, a numerical result or a host.
 | `VERSION` | One `X.Y.Z` line at the root. Created in the release preparation pull request, never before; afterwards it always names the newest released version |
 | Changelog | Work stays under `## [Unreleased]`; preparation moves it to `## [X.Y.Z] - YYYY-MM-DD` |
 | Tag | Annotated `vX.Y.Z` on the candidate commit on `main`. The **Protect release tags** ruleset blocks its deletion, updates and force pushes ([settings](docs/REPOSITORY_SETTINGS.md#rulesets)); it does not block creation |
-| GitHub Release | Created from the tag, with the changelog section and the evidence summary as notes; no asset until a workbook is packaged |
+| GitHub Release | A draft created from the tag by the **Release draft** workflow, with the source bundle `K-LCR-X.Y.Z-source.tar.gz` and `SHA256SUMS` as its only assets; I complete its notes and publish it. No workbook asset until one is packaged |
 
 The `changelog` gate of `python tools/check.py` ties `CHANGELOG.md`,
 `VERSION`, the *Current status* above and the README together: no `VERSION`
@@ -210,21 +210,82 @@ Deviations: none.
 `Deviations:` is mandatory: write `none`, or list each invariant that was not
 met. Copy the results from the runs themselves.
 
+Before pushing the tag, I can rehearse its checks without creating it:
+
+```sh
+python tools/release.py rehearse --tag vX.Y.Z --commit FULL_SHA \
+  --message-file ../tag-message-vX.Y.Z.txt
+```
+
+It must end `release rehearse: PASS`. It needs the GitHub CLI, signed in.
+
+Pushing the tag starts the **Release draft** workflow
+(`.github/workflows/release.yml`). Its three jobs run in order, and each
+stops the run when it fails:
+
+1. **Check the tag** runs `tools/release.py check-tag`. It refuses the tag,
+   before anything is built, unless:
+   - the tag is annotated and named `vX.Y.Z`, and its message starts with
+     `vX.Y.Z - `;
+   - `X.Y.Z` is the newest dated release of `CHANGELOG.md` and the content of
+     `VERSION` at the tagged commit;
+   - the tagged commit is on `main`;
+   - the message names that commit on its `Candidate` line and has a
+     `Deviations:` line;
+   - Repository integrity, run by GitHub Actions, succeeded on the commit.
+2. **Build and attest the source bundle** writes `K-LCR-X.Y.Z-source.tar.gz`
+   from `git archive` of the commit, with fixed gzip metadata, and
+   `SHA256SUMS`. It builds both twice and stops unless the two builds are
+   identical. It then attests their build provenance with GitHub artifact
+   attestations, which a public repository has on every plan. The bundle
+   leaves out what `.gitattributes` marks `export-ignore`: `.github/` and
+   the Git configuration files.
+3. **Create the draft release** creates a draft release from the existing
+   tag, titled with the first line of the tag message, with the two files as
+   its only assets. Its notes hold the candidate, the changelog section and
+   the tag message. It refuses when the tag already has a release, draft or
+   published, so assets are never replaced. This job alone can write to the
+   repository, and it runs no repository code.
+
+The workflow never publishes a release, creates, moves or deletes a tag, or
+changes the repository's visibility. The `workflow-invariants` gate keeps it
+that way ([tools/README.md](tools/README.md#-release-tooling)). A job that
+failed for a passing cause, such as a GitHub outage, may be re-run. If the
+check refuses the tag, the tag stays, as the recovery rules below require,
+and I fix the cause in a new patch version.
+
 ### 6. Publish and verify
 
-Create the GitHub Release from the tag. Title it `vX.Y.Z - <milestone
-title>`; its notes are the changelog section and the evidence summary, and
-for a version without a calculation they start by saying so. Then check that:
+Open the draft release. Complete its notes with the evidence summary, and
+for a version without a calculation start them by saying so. Keep the line
+that names the candidate. Then publish it. Then run, from any clone:
 
-- `git cat-file -t vX.Y.Z` prints `tag`, and the tag points at the commit its
-  `Candidate` line names;
-- Repository integrity succeeded on that commit;
-- the release is published, not a draft, its notes name that commit, and it
-  has no asset other than the source archives GitHub adds;
-- the milestone is closed and has no open issue;
-- a fresh clone of the tag passes the commands of step 3.
+```sh
+python tools/release.py verify --tag vX.Y.Z
+```
 
-Record the results in the closeout issue.
+It needs the GitHub CLI, signed in, and changes nothing. It must end
+`release verify: PASS`. It checks:
+
+- the tag, as **Check the tag** does;
+- the release: published, neither a draft nor a pre-release, titled with the
+  first line of the tag message, and with notes that name the candidate;
+- its assets: exactly the bundle and `SHA256SUMS`, which lists the bundle
+  with its SHA-256;
+- each asset's attestation, signed by the Release draft workflow from
+  `refs/tags/vX.Y.Z` on a GitHub-hosted runner (`gh attestation verify`);
+- the milestone whose title starts with `vX.Y.Z - `: it is closed and has no
+  open issue.
+
+Separately, check that a fresh clone of the tag passes the commands of
+step 3. Record the report and that result in the closeout issue.
+
+Anyone can check a downloaded bundle the same way:
+
+```sh
+sha256sum --check SHA256SUMS
+gh attestation verify K-LCR-X.Y.Z-source.tar.gz --repo danielep71/K-LCR
+```
 
 ## 🗂️ Evidence record
 
@@ -269,8 +330,6 @@ Logs and artifacts expire: copy the decisive lines.
 
 | Practice | State | Follow-on |
 | --- | --- | --- |
-| Tag-triggered release workflow that checks the tag and builds an attested source bundle and checksums | Deferred: no asset is published before a workbook exists | #137 |
-| Command that verifies a published release (tag, candidate, assets, milestone) | Deferred: the checks of step 6 are manual | #137 |
 | Excel run bound to the candidate | Deferred to *v0.2.0 - Prototype setup* | #14, #15 |
 | Workbook asset and its packaging | Deferred: no workbook is released | B004 and B006 in [DECISIONS.md](docs/DECISIONS.md) |
 | User manual and distribution review | Deferred: no workbook is released | None recorded |
@@ -286,5 +345,5 @@ Logs and artifacts expire: copy the decisive lines.
 | 5 | `python tools/check.py --ci` and Repository integrity pass on the candidate; alerts reviewed | ☐ |
 | 6 | Host evidence recorded for the candidate, or "no Excel run" recorded as a deviation | ☐ |
 | 7 | I decided to publish | ☐ |
-| 8 | Annotated tag on the candidate | ☐ |
-| 9 | GitHub Release published from the tag, and the checks of step 6 pass | ☐ |
+| 8 | Annotated tag on the candidate, and the Release draft workflow passed | ☐ |
+| 9 | Draft release published, and `tools/release.py verify` passes | ☐ |
