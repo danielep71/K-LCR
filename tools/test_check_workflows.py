@@ -103,6 +103,49 @@ class WorkflowInvariantTests(unittest.TestCase):
             "timeout-minutes": 5}
         self.assertFinding("job reuse: `owner/repo/.github/workflows/x.yml@main`")
 
+    # Toolchain versions (#234)
+    def test_floating_toolchain_versions(self) -> None:
+        for value in ("3.13", "3", "3.13.x", "3.13.*", ">=3.13.18", "3.13.18\n", "3.14.0-rc.1",
+                      "latest", "${{ matrix.python }}", 3.13, None):
+            with self.subTest(value=value):
+                self.repo = Repository()
+                step = self.repo.job("issue-triage.yml", "audit")["steps"][1]
+                self.assertEqual(step["uses"].split("@")[0], "actions/setup-python")
+                step["with"]["python-version"] = value
+                self.assertFinding(f"issue-triage.yml: job audit step 2: python-version "
+                                   f"{value!r} is not an exact patch release")
+        for value in ("22", "22.x", "lts/*", "node"):
+            with self.subTest(value=value):
+                self.repo = Repository()
+                integrity = self.repo.job("repository-integrity.yml", "repository-integrity")
+                step = next(s for s in integrity["steps"]
+                            if str(s.get("uses", "")).startswith("actions/setup-node@"))
+                step["with"]["node-version"] = value
+                self.assertFinding(f"node-version {value!r} is not an exact patch release")
+
+    def test_a_setup_step_must_name_its_version(self) -> None:
+        step = self.repo.job("issue-triage.yml", "audit")["steps"][1]
+        step["with"] = {"python-version-file": ".python-version"}
+        self.assertFinding("python-version None is not an exact patch release")
+        del step["with"]
+        self.assertFinding("python-version None is not an exact patch release")
+
+    def test_every_workflow_pins_the_same_toolchain(self) -> None:
+        self.repo.job("issue-triage.yml", "audit")["steps"][1]["with"]["python-version"] = "3.13.17"
+        self.assertFinding("workflows: python-version differs between steps: "
+                           "['3.13.17', '3.13.18']")
+
+    def test_every_setup_step_is_found(self) -> None:
+        found = sorted((name, key) for name, workflow in self.repo.workflows.items()
+                       for _, _, key, _ in cw.toolchain_steps(workflow))
+        self.assertEqual(found, [("issue-triage.yml", "python-version"),
+                                 ("release.yml", "python-version"),
+                                 ("release.yml", "python-version"),
+                                 ("repository-integrity.yml", "node-version"),
+                                 ("repository-integrity.yml", "python-version"),
+                                 ("traffic-history.yml", "python-version"),
+                                 ("traffic-history.yml", "python-version")])
+
     def test_checkout_persisting_credentials(self) -> None:
         step = self.repo.job("labels-sync.yml", "validate")["steps"][0]
         del step["with"]["persist-credentials"]

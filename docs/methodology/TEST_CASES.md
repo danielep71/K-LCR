@@ -106,7 +106,8 @@ Every output has one `reference`:
   `illustrative`.
 - A `script` lives in `tests/derivations/` and must exist. It may import only
   the Python standard library: never K-LCR's tools or code under test. The
-  checker refuses any other import.
+  checker refuses any other import. Ruff and strict mypy check it like the
+  tooling, so every function is annotated (#234).
 - A `contract` value applies only to `input_status`, `input_findings` and
   `result_status`.
 

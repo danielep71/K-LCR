@@ -8,6 +8,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from typing import Any
@@ -141,6 +142,23 @@ class DefaultGatesTests(unittest.TestCase):
         self.assertIn("node", issue_config.tools)  # it runs labels-sync.mjs
         for g in gates:
             self.assertTrue(bool(g.command) != (g.probe is not None), g.name)
+
+    def test_ruff_and_mypy_cover_every_python_file(self) -> None:
+        # Both cover tools/ and tests/, and no tracked Python file lies elsewhere (#234).
+        root = Path(__file__).resolve().parents[1]
+        folders = ["tools", "tests"]
+        ruff = next(g for g in check.default_gates() if g.name == "ruff")
+        self.assertEqual(list(ruff.command), ["ruff", "check", "--no-cache", *folders])
+        mypy = next(g for g in check.default_gates() if g.name == "mypy")
+        self.assertEqual(mypy.command, ("mypy", "--no-incremental"))
+        config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertEqual(config["tool"]["mypy"]["files"], folders)
+        self.assertIs(config["tool"]["mypy"]["strict"], True)
+        tracked = subprocess.run(["git", "ls-files", "-z", "--", "*.py"], cwd=root, check=True,
+                                 capture_output=True, text=True).stdout.split("\0")
+        outside = [path for path in tracked if path and path.split("/")[0] not in folders]
+        self.assertEqual(outside, [])
+        self.assertTrue(any(path.startswith("tests/") for path in tracked))
 
 
 if __name__ == "__main__":
