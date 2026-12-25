@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 import io
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -124,6 +125,14 @@ class BinaryCheckTest(unittest.TestCase):
         self.assertFinding(self.repository({name: export}),
                            f"{name}: binary file outside the approved paths")
         self.assertEqual(self.repository({name: export}, allowlisted(name, export)), [])
+        # Editors leave it byte for byte too: no default text policy applies.
+        editorconfig = (ROOT / ".editorconfig").read_text(encoding="utf-8")
+        section = editorconfig.split("\n[*.reg]\n", 1)[1].split("\n\n", 1)[0].splitlines()
+        self.assertEqual(section, ["charset = unset", "end_of_line = unset",
+                                   "insert_final_newline = unset",
+                                   "trim_trailing_whitespace = false"])
+        for group in re.findall(r"^\[\*\.\{([^}]*)\}\]$", editorconfig, re.M):
+            self.assertNotIn("reg", group.split(","))
 
     def test_nul_byte_in_a_text_file_fails(self) -> None:
         self.assertFinding(self.repository({"notes.txt": b"text\0more"}),

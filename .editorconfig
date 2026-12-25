@@ -12,8 +12,9 @@
 #   - Trailing whitespace is removed everywhere, Markdown included: the
 #     tracked-text gate (tools/check_files.py) rejects it. Write an explicit
 #     Markdown line break as a trailing backslash or <br>.
-#   - Regulatory source copies in docs/methodology/sources/ are left byte for
-#     byte: no line-ending, final-newline, white-space or charset changes.
+#   - Regulatory source copies in docs/methodology/sources/ and registry
+#     exports (.reg) are left byte for byte: no line-ending, final-newline,
+#     white-space or charset changes.
 #   - Future exported VBA source is authored with ASCII-only characters.
 #     This source rule does not prove a VBE encoding or Windows code page.
 #   - VBE import/export encoding and round-trip behavior need host evidence
@@ -144,11 +145,23 @@ trim_trailing_whitespace = true
 # WINDOWS-NATIVE SCRIPTS / HOST-SENSITIVE TEXT
 #------------------------------------------------------------------------------
 # Do not force an encoding: some Windows-native formats remain host-specific.
-# Registry exports (.reg) are kept byte for byte by .gitattributes (#235).
 [*.{bat,cmd,ps1,psm1,psd1,vbs,ini}]
 end_of_line = crlf
 insert_final_newline = true
 trim_trailing_whitespace = true
+
+
+#------------------------------------------------------------------------------
+# REGISTRY EXPORTS
+#------------------------------------------------------------------------------
+# Kept byte for byte, as .gitattributes stores them (#235): usually UTF-16 with
+# CRLF. Editors must not change line endings, final newlines, white space or
+# encoding, or an allowlisted export would no longer match its SHA-256.
+[*.reg]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = false
 
 
 #------------------------------------------------------------------------------
