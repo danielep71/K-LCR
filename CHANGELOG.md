@@ -118,7 +118,12 @@ Liquidity Coverage Ratio that nothing validates.
   records now give that date; three lines of the file audit are
   reworded (#229).
 - This changelog and the release and milestone procedure in
-  [RELEASING.md](RELEASING.md) (#20).
+  [RELEASING.md](RELEASING.md) (#20). Pushing a `vX.Y.Z` tag starts the
+  **Release draft** workflow: it refuses a tag that may not be released,
+  builds a reproducible source bundle and `SHA256SUMS`, attests their build
+  provenance and creates a draft release, which it never publishes;
+  `python tools/release.py verify` checks a published release (#137). No
+  release has used them yet.
 - The opt-in **Traffic history** workflow and `tools/traffic_history.py`:
   daily traffic, stars, forks, watchers and open issues merged into CSV files
   on the data-only `traffic-history` branch, badge files and a traffic alert

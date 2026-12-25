@@ -47,6 +47,8 @@ ALLOWED_WRITES: dict[tuple[str, str], frozenset[str]] = {
     ("pr-milestones.yml", "reconcile"): frozenset({"pull-requests"}),
     ("traffic-history.yml", "collect"): frozenset({"contents"}),
     ("traffic-history.yml", "alert"): frozenset({"issues"}),
+    ("release.yml", "build"): frozenset({"id-token", "attestations"}),
+    ("release.yml", "draft"): frozenset({"contents"}),
 }
 
 TRAFFIC_FILE = "traffic-history.yml"
@@ -82,6 +84,23 @@ MILESTONES_JOBS: dict[str, tuple[str, dict[str, str]]] = {
     "reconcile": (MILESTONES_IF, {"pull-requests": "write"}),
     "watch": ("github.event_name != 'schedule'", {"actions": "read"}),
 }
+RELEASE_FILE = "release.yml"
+RELEASE_EVENTS: dict[str, Any] = {"push": {"tags": ["v*"]}}
+# One run per tag, never cancelled (#137).
+RELEASE_CONCURRENCY = {"group": "release-${{ github.ref_name }}", "cancel-in-progress": False}
+# Each job, in order: (needs, permissions). Only `draft` may write contents,
+# and it runs no repository code.
+RELEASE_JOBS: dict[str, tuple[Any, dict[str, str]]] = {
+    "check": (None, {"contents": "read", "checks": "read"}),
+    "build": ("check", {"contents": "read", "id-token": "write", "attestations": "write"}),
+    "draft": (["check", "build"], {"contents": "write"}),
+}
+# Nothing may publish a release, touch a tag, upload to an existing release or
+# change the repository; `gh api` may only read.
+RELEASE_FORBIDDEN = re.compile(
+    r"gh\s+release\s+(?:edit|upload|delete)|--draft[= ]false|\bgit\s+(?:push|tag)\b|"
+    r"gh\s+repo\b|gh\s+api\b[^\n]*(?:-X|--method|-f\b|-F\b|--field|--raw-field|--input)")
+REPOSITORY_CODE = re.compile(r"\bpython|\.py\b|tools/|\./")
 TRIAGE_FILE = "issue-triage.yml"
 # A milestone's state or due date changes the result of the milestone rules.
 TRIAGE_MILESTONE = {"types": ["created", "opened", "closed", "edited", "deleted"]}
@@ -355,6 +374,68 @@ def milestone_findings(workflows: Mapping[str, Workflow]) -> list[str]:
     return findings
 
 
+def release_draft_findings(draft: Mapping[str, Any]) -> list[str]:
+    """The job with contents: write runs no repository code and only drafts."""
+    findings = []
+    steps = [step for step in draft.get("steps") or [] if isinstance(step, Mapping)]
+    if any(not str(step.get("uses", "")).startswith("actions/download-artifact@")
+           for step in steps if "uses" in step):
+        findings.append(f"{RELEASE_FILE}: draft may use no action but actions/download-artifact")
+    runs = "\n".join(str(step.get("run", "")) for step in steps)
+    if REPOSITORY_CODE.search(runs):
+        findings.append(f"{RELEASE_FILE}: draft, which can write contents, runs repository code")
+    creates = re.findall(r"gh\s+release\s+create\b[^\n]*(?:\\\n[^\n]*)*", runs)
+    if len(creates) != 1 or "--draft" not in creates[0] or "--verify-tag" not in creates[0]:
+        findings.append(f"{RELEASE_FILE}: draft must run one `gh release create` with --draft "
+                        "and --verify-tag")
+    return findings
+
+
+def release_job_findings(job_id: str, job: Mapping[str, Any], needs: Any,
+                         permissions: dict[str, str]) -> list[str]:
+    findings = []
+    if job.get("needs") != needs:
+        findings.append(f"{RELEASE_FILE}: {job_id} must need {needs!r}")
+    if job.get("permissions") != permissions:
+        findings.append(f"{RELEASE_FILE}: {job_id}'s permissions must be {permissions!r}")
+    for key in ("if", "environment", "continue-on-error"):
+        if key in job:
+            findings.append(f"{RELEASE_FILE}: {job_id} has `{key}`")
+    for step in job.get("steps") or []:
+        if not isinstance(step, Mapping):
+            continue
+        forbidden = RELEASE_FORBIDDEN.search(str(step.get("run", "")))
+        if forbidden:
+            findings.append(f"{RELEASE_FILE}: {job_id} runs a forbidden command: "
+                            f"{forbidden.group(0)!r}")
+        if "continue-on-error" in step:
+            findings.append(f"{RELEASE_FILE}: a step of {job_id} has `continue-on-error`")
+    return findings
+
+
+def release_findings(workflows: Mapping[str, Workflow]) -> list[str]:
+    """The tag-triggered release draft: events, jobs, permissions and commands (#137)."""
+    workflow = workflows.get(RELEASE_FILE)
+    if workflow is None:
+        return [f"{RELEASE_FILE}: not found"]
+    findings = []
+    if triggers(workflow) != RELEASE_EVENTS:
+        findings.append(f"{RELEASE_FILE}: events must be exactly {RELEASE_EVENTS!r}")
+    if workflow.get("permissions") != {}:
+        findings.append(f"{RELEASE_FILE}: workflow-level permissions must be {{}}")
+    if workflow.get("concurrency") != RELEASE_CONCURRENCY:
+        findings.append(f"{RELEASE_FILE}: concurrency must be {RELEASE_CONCURRENCY!r}")
+    all_jobs = dict(jobs(workflow))
+    if list(all_jobs) != list(RELEASE_JOBS):
+        return findings + [f"{RELEASE_FILE}: jobs must be exactly {list(RELEASE_JOBS)}, "
+                           f"not {list(all_jobs)}"]
+    for job_id, (needs, permissions) in RELEASE_JOBS.items():
+        findings += release_job_findings(job_id, all_jobs[job_id], needs, permissions)
+    if "gh release" in str(all_jobs["check"]) + str(all_jobs["build"]):
+        findings.append(f"{RELEASE_FILE}: only draft may run `gh release`")
+    return findings + release_draft_findings(all_jobs["draft"])
+
+
 def triage_findings(workflows: Mapping[str, Workflow]) -> list[str]:
     workflow = workflows.get(TRIAGE_FILE)
     if workflow is None:
@@ -409,6 +490,7 @@ def findings_for(workflows: Mapping[str, Workflow], dependabot: Any, governance:
     findings += labels_sync_findings(workflows) + milestone_findings(workflows)
     findings += triage_findings(workflows)
     findings += traffic_findings(workflows)
+    findings += release_findings(workflows)
     findings += dependabot_findings(dependabot, governance)
     return findings
 

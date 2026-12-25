@@ -332,6 +332,103 @@ class WorkflowInvariantTests(unittest.TestCase):
             'due_args=()', 'due_args=()\n[ -n "$milestone" ] || exit 1', 1)
         self.assertFinding("must run traffic_history.py alert before it can fail")
 
+    # Release draft (#137)
+    def release_step(self, job: str, name: str) -> Any:
+        return next(step for step in self.repo.job(cw.RELEASE_FILE, job)["steps"]
+                    if step.get("name") == name)
+
+    def test_release_events(self) -> None:
+        self.repo.workflows[cw.RELEASE_FILE]["on"] = {"push": {"tags": ["*"]}}
+        self.assertFinding("release.yml: events must be exactly")
+        self.repo.workflows[cw.RELEASE_FILE]["on"] = {"push": {"tags": ["v*"]},
+                                                      "workflow_dispatch": None}
+        self.assertFinding("release.yml: events must be exactly")
+
+    def test_release_missing(self) -> None:
+        del self.repo.workflows[cw.RELEASE_FILE]
+        self.assertFinding("release.yml: not found")
+
+    def test_release_workflow_permissions_and_concurrency(self) -> None:
+        self.repo.workflows[cw.RELEASE_FILE]["permissions"] = {"contents": "read"}
+        self.assertFinding("release.yml: workflow-level permissions must be {}")
+        self.repo.workflows[cw.RELEASE_FILE]["concurrency"]["cancel-in-progress"] = True
+        self.assertFinding("release.yml: concurrency must be")
+
+    def test_release_jobs(self) -> None:
+        del self.repo.workflows[cw.RELEASE_FILE]["jobs"]["build"]
+        self.assertFinding("release.yml: jobs must be exactly")
+
+    def test_release_order(self) -> None:
+        self.repo.job(cw.RELEASE_FILE, "build")["needs"] = []
+        self.assertFinding("release.yml: build must need 'check'")
+        self.repo = Repository()
+        self.repo.job(cw.RELEASE_FILE, "draft")["needs"] = ["build"]
+        self.assertFinding("release.yml: draft must need ['check', 'build']")
+
+    def test_release_permissions(self) -> None:
+        cases = [("check", "contents", "write", "outside the allowed list"),
+                 ("check", "id-token", "write", "check's permissions must be"),
+                 ("build", "contents", "write", "outside the allowed list"),
+                 ("draft", "id-token", "write", "outside the allowed list"),
+                 ("draft", "actions", "read", "draft's permissions must be")]
+        for job, scope, level, fragment in cases:
+            with self.subTest(job=job, scope=scope):
+                self.repo = Repository()
+                self.repo.job(cw.RELEASE_FILE, job)["permissions"][scope] = level
+                self.assertFinding(fragment)
+
+    def test_release_job_keys(self) -> None:
+        for key, value in (("if", "always()"), ("environment", "release"),
+                           ("continue-on-error", True)):
+            with self.subTest(key=key):
+                self.repo = Repository()
+                self.repo.job(cw.RELEASE_FILE, "check")[key] = value
+                self.assertFinding(f"release.yml: check has `{key}`")
+        self.repo = Repository()
+        self.release_step("check", "Refuse a tag that may not be released")[
+            "continue-on-error"] = True
+        self.assertFinding("a step of check has `continue-on-error`")
+
+    def test_release_forbidden_commands(self) -> None:
+        for command in ("gh release edit \"$TAG\" --draft=false", "gh release upload v1 x",
+                        "gh release delete v1", "git push origin v1", "git tag -f v1",
+                        "gh repo edit --visibility private",
+                        "gh api -X PATCH repos/o/r/releases/1",
+                        "gh api repos/o/r/git/refs -f ref=refs/tags/v2"):
+            with self.subTest(command=command):
+                self.repo = Repository()
+                step = self.release_step("build", "Build the bundle and SHA256SUMS twice, "
+                                                  "and compare")
+                step["run"] += command + "\n"
+                self.assertFinding("build runs a forbidden command")
+
+    def test_release_only_draft_runs_gh_release(self) -> None:
+        step = self.release_step("build", "Build the bundle and SHA256SUMS twice, and compare")
+        step["run"] += "gh release view v1\n"
+        self.assertFinding("only draft may run `gh release`")
+
+    def test_release_draft_runs_no_repository_code(self) -> None:
+        step = self.release_step("draft", "Create the draft, never replacing a release")
+        for command in ("python tools/release.py verify --tag v1", "./script.sh"):
+            with self.subTest(command=command):
+                step["run"] = command + "\n" + step["run"]
+                self.assertFinding("draft, which can write contents, runs repository code")
+        self.repo = Repository()
+        self.repo.job(cw.RELEASE_FILE, "draft")["steps"].insert(0, {
+            "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+            "with": {"persist-credentials": False}})
+        self.assertFinding("draft may use no action but actions/download-artifact")
+
+    def test_release_draft_only_drafts(self) -> None:
+        step = self.release_step("draft", "Create the draft, never replacing a release")
+        original = step["run"]
+        for old, new in (("--draft ", ""), ("--verify-tag ", ""),
+                         ("gh release create", "gh release create v0 --draft --verify-tag\n"
+                                               "gh release create")):
+            with self.subTest(old=old):
+                step["run"] = original.replace(old, new, 1)
+                self.assertFinding("draft must run one `gh release create` with --draft")
+
     # Dependabot
     def test_dependabot_duplicate_ecosystem(self) -> None:
         self.repo.dependabot["updates"].append(copy.deepcopy(self.repo.dependabot["updates"][1]))
