@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -159,6 +160,44 @@ class DefaultGatesTests(unittest.TestCase):
         outside = [path for path in tracked if path and path.split("/")[0] not in folders]
         self.assertEqual(outside, [])
         self.assertTrue(any(path.startswith("tests/") for path in tracked))
+
+
+class DocumentedVersionsTests(unittest.TestCase):
+    """The Tool versions section of tools/README.md names the pinned versions (#245)."""
+
+    ROOT = Path(__file__).resolve().parents[1]
+    PACKAGES = ("ruff", "mypy", "pyyaml", "openpyxl", "types-openpyxl")
+
+    def text(self, path: str) -> str:
+        return (self.ROOT / path).read_text(encoding="utf-8")
+
+    def cell(self, tool: str) -> str:
+        match = re.search(rf"^\| {re.escape(tool)} \| ([^|]+) \|", self.text("tools/README.md"), re.M)
+        self.assertIsNotNone(match, tool)
+        assert match is not None
+        return match.group(1).strip()
+
+    def test_packages_match_the_lock(self) -> None:
+        lock = self.text("tools/requirements-quality-ci.txt")
+        pins = dict(re.findall(r"^([a-z0-9-]+)==(\S+) ", lock, re.M))
+        expected = [pins[name] for name in self.PACKAGES]
+        self.assertEqual(self.cell("Ruff, mypy, PyYAML, openpyxl, types-openpyxl").split(", "),
+                         expected)
+        command = re.search(r"\(`pip install ([^`]+)`\)", self.text("tools/README.md"))
+        assert command is not None
+        self.assertEqual(command.group(1).split(),
+                         [f"{name}=={pin}" for name, pin in zip(self.PACKAGES, expected)])
+
+    def test_runtimes_match_the_workflows(self) -> None:
+        workflows = "".join(path.read_text(encoding="utf-8")
+                            for path in sorted((self.ROOT / ".github/workflows").glob("*.y*ml")))
+        for tool, key in (("Python", "python-version"), ("Node.js", "node-version")):
+            with self.subTest(tool=tool):
+                self.assertEqual(set(re.findall(rf'{key}: "([^"]+)"', workflows)),
+                                 {self.cell(tool).split()[0]})
+        integrity = self.text(".github/workflows/repository-integrity.yml")
+        self.assertEqual(set(re.findall(r"actionlint[-_]v?([0-9]+\.[0-9]+\.[0-9]+)", integrity)),
+                         {self.cell("actionlint")})
 
 
 if __name__ == "__main__":

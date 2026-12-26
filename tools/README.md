@@ -41,7 +41,7 @@ versions; each gate also writes `<gate>.log`.
 
 | Gate | Checks |
 | --- | --- |
-| `tool-tests` | Unit tests of the tooling (`tools/test_*.py`): this runner's status, report and missing-tool rules, the issue-triage rules, the workflow invariants, the contract and case checkers, the binary-file, changelog, traffic-history and release rules (`test_release.py`), the VBA checks' valid and invalid fixtures (`test_check_vba.py`), the static consistency of the VBA test harness and its example suite (`test_vba_harness.py`: counts, identifiers, documented records, no host object), the component manifest's valid and invalid fixtures (`test_check_vba_manifest.py`), the Excel-run evidence checker on a complete synthetic folder and one change per rule (`test_check_excel_run.py`), the prototype's Python model and source check (`test_lcr_spec.py`, `test_check_source.py`), and its build tools: a rebuild of the template equals the tracked file part by part, with fixed dates and no author (`test_build_template.py`, which needs openpyxl: skipped locally without it, run on GitHub Actions), and the parts of the workbook builder and the LibreOffice smoke test that need no LibreOffice (`test_build_xlsm.py`). |
+| `tool-tests` | Unit tests of the tooling (`tools/test_*.py`): this runner's status, report and missing-tool rules, the versions in *Tool versions* below against the lock file and the workflows, the issue-triage rules, the workflow invariants, the contract and case checkers, the binary-file, changelog, traffic-history and release rules (`test_release.py`), the VBA checks' valid and invalid fixtures (`test_check_vba.py`), the static consistency of the VBA test harness and its example suite (`test_vba_harness.py`: counts, identifiers, documented records, no host object), the component manifest's valid and invalid fixtures (`test_check_vba_manifest.py`), the Excel-run evidence checker on a complete synthetic folder and one change per rule (`test_check_excel_run.py`), the prototype's Python model and source check (`test_lcr_spec.py`, `test_check_source.py`), and its build tools: a rebuild of the template equals the tracked file part by part, with fixed dates and no author (`test_build_template.py`, which needs openpyxl: skipped locally without it, run on GitHub Actions), and the parts of the workbook builder and the LibreOffice smoke test that need no LibreOffice (`test_build_xlsm.py`). |
 | `labels-sync-self-test` | The label synchronizer's validation and reconciliation fixtures. |
 | `labels-manifest` | `.github/labels.json` is a valid schema-2 catalogue: one `labels` list, no overlays. |
 | `labels-drift-self-test` | The read-only drift detector's fixtures. |
@@ -228,7 +228,7 @@ and a real attestation. The first release is their first run.
 | --- | --- | --- |
 | Python | 3.13.18 | `actions/setup-python`, the same exact version in every workflow |
 | Node.js | 22.23.5 | `actions/setup-node` |
-| Ruff, mypy, PyYAML, openpyxl, types-openpyxl | 0.17.6, 2.4.1, 6.0.4, 3.1.5, 3.1.5.20261122 | `tools/requirements-quality-ci.txt`, hash-locked for CPython 3.13 on Linux x86_64 |
+| Ruff, mypy, PyYAML, openpyxl, types-openpyxl | 0.17.6, 2.4.1, 6.0.4, 3.1.5, 3.1.5.20261204 | `tools/requirements-quality-ci.txt`, hash-locked for CPython 3.13 on Linux x86_64 |
 | actionlint | 1.7.12 | Release archive verified by SHA-256 in the workflow |
 
 Install the same quality tools locally, on CPython 3.13 and Linux x86_64:
@@ -238,7 +238,7 @@ python -m pip install --only-binary=:all: --require-hashes -r tools/requirements
 ```
 
 On another platform, install the same versions without the lock
-(`pip install ruff==0.17.6 mypy==2.4.1 pyyaml==6.0.4 openpyxl==3.1.5 types-openpyxl==3.1.5.20261122`);
+(`pip install ruff==0.17.6 mypy==2.4.1 pyyaml==6.0.4 openpyxl==3.1.5 types-openpyxl==3.1.5.20261204`);
 CI remains the reference run.
 actionlint is available from its
 [1.7.12 release](https://github.com/rhysd/actionlint/releases/tag/v1.7.12).
@@ -300,7 +300,9 @@ Dependabot does not update the Python and Node.js versions of the workflows.
 `workflow-invariants` refuses a floating version such as `3.13` or `22`, so a
 new patch release reaches CI only through a reviewed change: update every
 `python-version` (or `node-version`) together, keeping Python on 3.13, the
-version the hash-locked wheels cover, and update the table above.
+version the hash-locked wheels cover, and update the table above. `tool-tests`
+fails while the table or the `pip install` command names another version than
+the lock file or the workflows.
 
 Dependabot does not update the actionlint version or checksum in
 `.github/workflows/repository-integrity.yml`. Update it by hand: choose a
