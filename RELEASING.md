@@ -17,10 +17,10 @@ the version and changelog rules are in
 
 | Item | State |
 | --- | --- |
-| Released versions | None |
-| `VERSION` | Does not exist yet; it is created when the first release is prepared |
+| Released versions | 0.2.0, dated 2026-12-26 and prepared for release by my decision of 2026-12-26 (#249); the annotated tag `v0.2.0` and the published release follow only once I decide to publish |
+| `VERSION` | `0.2.0`, created by the preparation of 0.2.0 (#249) |
 | Active release branch | `release/0.2.0`, since 2026-12-20 (#231); `release/0.1.0` is retired and frozen |
-| Open milestones | *v0.2.0 - Prototype setup*, due 2026-12-31 |
+| Open milestones | *v0.2.0 - Prototype setup*, due 2026-12-31; its closeout and release are #249 |
 | v0.1.0 outcome | Closed without a release, by my decision of 2026-11-07 (#23): no tag, no published version, and the changelog stays under `[Unreleased]`; I closed the milestone *v0.1.0 - Repo setup* on 2026-12-11; this record gave 2026-11-13 from #174, but the milestone stayed open on GitHub until then (#229) |
 
 <a id="what-a-version-means"></a>
@@ -33,6 +33,7 @@ certifies a regulatory interpretation, a numerical result or a host.
 | Version | What it can contain |
 | --- | --- |
 | **v0.1.0 - Repo setup** | Governance, tooling, checks, the source register, the contracts, the test-case format and the static VBA rules. **No VBA source, no workbook, no LCR calculation and no Excel run.** I closed it on 2026-12-11 without a release, so it has no release notes and no asset. |
+| **v0.2.0 - Prototype setup** | Everything of v0.1.0, plus the neutral VBA test scaffold, the macro-free host template and its source synchronization, the Excel run bound to a candidate, the prototype workbook source and the release tooling. **The prototype calculates an LCR that no `published` or `independent` case validates**, and its own run has not been run in Excel. Its assets are the source bundle and `SHA256SUMS`; no workbook (#249). |
 | Later `0.y.z` | Implementation work. Each release lists which rules are implemented, which are validated by `published` or `independent` cases ([VALIDATION_PLAN.md](docs/methodology/VALIDATION_PLAN.md#-evidence-for-a-validated-rule)), under which source edition and parameter set, and which host was tested. |
 | `1.0.0` and later | Only once I decide that calculation results, the input and output contracts and the public VBA API are stable enough to promise compatibility. |
 
@@ -330,7 +331,6 @@ Logs and artifacts expire: copy the decisive lines.
 
 | Practice | State | Follow-on |
 | --- | --- | --- |
-| Excel run bound to the candidate | Deferred to *v0.2.0 - Prototype setup* | #14, #15 |
 | Workbook asset and its packaging | Deferred: no workbook is released | B004 and B006 in [DECISIONS.md](docs/DECISIONS.md) |
 | User manual and distribution review | Deferred: no workbook is released | None recorded |
 

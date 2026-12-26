@@ -36,7 +36,7 @@ the tested build is recorded in the host matrix of
 | Active release branch `release/0.2.0`, from the tip of `release/0.1.0`; I decided on 2026-12-20 that `release/0.1.0` is retired and frozen, and it stays because the rulesets refuse its deletion | #231 | [Governance](GOVERNANCE.md#-ownership-and-development-target), [RELEASING.md](../RELEASING.md#current-status) and the Dependabot `target-branch`, checked by the `workflow-invariants` gate |
 | VBA static checks: conditional compilation, jumps, native, dynamic and COM constructs, reviewed host exceptions | #12 | [Static checks](VBA_HOUSE_STYLE.md#-static-checks), the `vba-conditionals`, `vba-jumps` and `vba-dynamic` gates and their fixtures in `tools/test_check_vba.py` |
 
-## 📋 Remaining decisions (v0.2.0 - Prototype setup)
+## 📋 Decisions of v0.2.0 - Prototype setup
 
 I renamed the milestone *v0.2.0 - Host execution* to *v0.2.0 - Prototype setup* on 2026-11-13. Its purpose is to
 bring in a working prototype, to refine afterwards. The prototype is not a
@@ -46,7 +46,7 @@ below is unchanged.
 
 | Decision or deliverable | Tracking issue | State | Completion evidence |
 | --- | --- | --- | --- |
-| Neutral test scaffold | #13 | Delivered as source | The [test harness](methodology/TEST_HARNESS.md) source in `tests/unit/` and its static tests; its host run is #15 |
+| Neutral test scaffold | #13 | Delivered, run on a host | The [test harness](methodology/TEST_HARNESS.md) source in `tests/unit/` and its static tests; run in Excel on 2026-12-11 (#15) |
 | Prototype workbook source | #179, #180 | Delivered, not validated | The [prototype](PROTOTYPE.md) in `src/` and `tests/modules/`, its template, model and build tools |
 | Component manifest and synchronization script | #14 | Delivered, run on a host | `tools/vba-projects.json`, the `vba-manifest` gate and `tools/Sync-KLCR-VBA.ps1`; run twice on Windows Excel on 2026-12-11, the second time on the same workbook (#14) |
 | Real host evidence | #15 | Recorded | The recorder `tests/host/TEST_LCR_Excel_Evidence.bas`, the checker `tools/check_excel_run.py`, the unattended runner and [Recording host evidence](../INSTALLATION.md#-recording-host-evidence); the [recorded run](https://github.com/danielep71/K-LCR/issues/15#issuecomment-7623271622) of 2026-12-11 at `315c898`, `excel-run: PASS` |

@@ -86,7 +86,7 @@ source component is missing from the manifest, imports forms from the
 repository only and never runs the VBA. A development synchronization also
 prepares the evidence folder of an Excel run: it exports the workbook's
 modules and writes `candidate.txt` (below). No test runs it: it needs Windows
-Excel, and it has not yet been run on a host (#14).
+Excel. It ran on Windows Excel on 2026-12-11 (#14, #15).
 
 <a id="excel-run-evidence"></a>
 
@@ -114,8 +114,8 @@ limit that stops Excel instead of waiting on a dialog
 ([INSTALLATION.md](../INSTALLATION.md#unattended-run)). No test runs it: it
 needs Windows Excel. It recorded the run of 2026-12-11 (#15).
 
-It is not a gate of `check.py`: it needs a recorded run, and none has been
-recorded (#15). `test_check_excel_run.py`, in `tool-tests`, checks it on a
+It is not a gate of `check.py`: it needs a run recorded on Windows Excel
+(#15). `test_check_excel_run.py`, in `tool-tests`, checks it on a
 complete synthetic folder and on one change per rule; those logs are written
 from the documented outcomes of the harness, not recorded in Excel.
 
