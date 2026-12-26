@@ -93,7 +93,11 @@ Liquidity Coverage Ratio that nothing validates.
   #12). The validators accept only `YYYY-MM-DD` dates in range and integer
   versions, match patterns against the whole value, and exit 2 when they
   could not run (#159). The required check runs on a pull request to any
-  base and on pushes to `main` and `release/**` only (#198).
+  base and on pushes to `main` and `release/**` only (#198). Ruff and strict
+  mypy cover the derivation scripts in `tests/` as well as `tools/`, and every
+  workflow runs the same exact Python and Node.js patch releases, which
+  `workflow-invariants` holds (#234). A tool test keeps the versions that
+  `tools/README.md` documents equal to the lock file and the workflows (#245).
 - The regulatory source register and applicability map for both profiles,
   with stored EU source copies and my applicability decisions A01 to A09
   (#9, #126, #129).
@@ -118,7 +122,12 @@ Liquidity Coverage Ratio that nothing validates.
   records now give that date; three lines of the file audit are
   reworded (#229).
 - This changelog and the release and milestone procedure in
-  [RELEASING.md](RELEASING.md) (#20).
+  [RELEASING.md](RELEASING.md) (#20). Pushing a `vX.Y.Z` tag starts the
+  **Release draft** workflow: it refuses a tag that may not be released,
+  builds a reproducible source bundle and `SHA256SUMS`, attests their build
+  provenance and creates a draft release, which it never publishes;
+  `python tools/release.py verify` checks a published release (#137). No
+  release has used them yet.
 - The opt-in **Traffic history** workflow and `tools/traffic_history.py`:
   daily traffic, stars, forks, watchers and open issues merged into CSV files
   on the data-only `traffic-history` branch, badge files and a traffic alert
@@ -130,7 +139,9 @@ Liquidity Coverage Ratio that nothing validates.
   source, a UserForm `.frx` or listed with its SHA-256 in
   `.github/binary-allowlist.json`; and the
   [file audit](docs/release/FILE_AUDIT_v0.1.0.md) of every tracked file, with
-  its findings and their disposition (#21).
+  its findings and their disposition (#21). Registry Editor exports (`.reg`)
+  are binary too, so Git never converts the line endings of a UTF-16 export
+  (#235).
 - The [documentation audit](docs/release/DOC_AUDIT_v0.1.0.md): every
   document, comment and docstring compared with the implemented behaviour, its
   findings fixed or recorded; the tracked-text check now also covers HTML,

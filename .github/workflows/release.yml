@@ -1,0 +1,161 @@
+name: Release draft
+run-name: Release draft — ${{ github.ref_name }} @ ${{ github.sha }}
+
+# Runs when a vX.Y.Z tag is pushed (RELEASING.md, step 5). `check` refuses the
+# tag before anything is built; `build` writes a reproducible source bundle
+# and SHA256SUMS and attests their build provenance; `draft` creates a draft
+# release with them, and runs no repository code. Nothing here publishes a
+# release, creates, moves or deletes a tag, or changes the repository's
+# visibility: publication stays my decision (step 6). The rules are checked by
+# tools/check_workflows.py (workflow-invariants).
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+concurrency:
+  # One run per tag, never cancelled.
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
+      title: ${{ steps.tag.outputs.title }}
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.18"
+
+      - name: Refuse a tag that may not be released
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          mkdir -p notes
+          python tools/release.py --repository "$REPOSITORY" check-tag \
+            --tag "$TAG" --expect-commit "$COMMIT" \
+            --notes notes/notes.md --github-output "$GITHUB_OUTPUT"
+
+      - name: Keep the draft notes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: notes/notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: Build and attest the source bundle
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.18"
+
+      - name: Build the bundle and SHA256SUMS twice, and compare
+        env:
+          COMMIT: ${{ needs.check.outputs.commit }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          python tools/release.py bundle --commit "$COMMIT" --version "$VERSION" --output dist
+          python tools/release.py bundle --commit "$COMMIT" --version "$VERSION" \
+            --output "$RUNNER_TEMP/again"
+          cmp dist/SHA256SUMS "$RUNNER_TEMP/again/SHA256SUMS"
+          cat dist/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Keep the assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: Create the draft release
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch the notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: notes
+
+      - name: Fetch the assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: dist
+
+      - name: Create the draft, never replacing a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          TITLE: ${{ needs.check.outputs.title }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          bundle="K-LCR-${VERSION}-source.tar.gz"
+          present=$(find dist -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort | paste -sd ' ')
+          [ "$present" = "$bundle SHA256SUMS" ] || fail "unexpected assets: $present"
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          # Drafts included; a failed request stops the job here.
+          releases=$(gh api "repos/$GH_REPO/releases?per_page=100" --paginate --jq '.[].tag_name')
+          if grep -Fqx -- "$TAG" <<< "$releases"; then
+            fail "$TAG already has a release; release assets are never replaced"
+          fi
+          gh release create "$TAG" --draft --verify-tag --title "$TITLE" \
+            --notes-file notes/notes.md "dist/$bundle" dist/SHA256SUMS
+          echo "Draft release of $TAG created; publication is a separate decision." \
+            >> "$GITHUB_STEP_SUMMARY"

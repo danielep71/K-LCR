@@ -106,7 +106,7 @@ def default_gates() -> list[Gate]:
              also=("node",)),
         Gate("format-fixtures", "python", (python, "tools/check_files.py", "--self-test")),
         Gate("tracked-text", "python", (python, "tools/check_files.py")),
-        Gate("ruff", "ruff", ("ruff", "check", "--no-cache", "tools")),
+        Gate("ruff", "ruff", ("ruff", "check", "--no-cache", "tools", "tests")),
         Gate("ruff-complexity-probe", "ruff", probe=ruff_complexity_probe),
         Gate("mypy", "mypy", ("mypy", "--no-incremental")),
         Gate("mypy-strict-probe", "mypy", probe=mypy_strict_probe),

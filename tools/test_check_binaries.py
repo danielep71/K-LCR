@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 import io
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -96,6 +97,42 @@ class BinaryCheckTest(unittest.TestCase):
                            f"{TEMPLATE}: binary file outside the approved paths")
         self.assertFinding(self.repository({"tests/cases/a-case/assets.csv": b"id\0"}),
                            "tests/cases/a-case/assets.csv: binary content")
+
+    def test_registry_exports_are_kept_byte_for_byte(self) -> None:
+        # #235: Registry Editor writes UTF-16LE with a byte-order mark and CRLF;
+        # a line-ending conversion would corrupt it.
+        name = "tools/settings.reg"
+        export = ("Windows Registry Editor Version 5.00\r\n\r\n"
+                  "[HKEY_CURRENT_USER\\Software\\Example]\r\n").encode("utf-16")
+        with tempfile.TemporaryDirectory(prefix="reg-") as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            shutil.copy(ROOT / ".gitattributes", root / ".gitattributes")
+            (root / "tools").mkdir()
+            (root / name).write_bytes(export)
+            subprocess.run(["git", "add", "-f", "."], cwd=root, check=True)
+            attributes = subprocess.run(["git", "check-attr", "text", "merge", "--", name],
+                                        cwd=root, capture_output=True, text=True,
+                                        check=True).stdout.splitlines()
+            self.assertEqual(attributes, [f"{name}: text: unset", f"{name}: merge: binary"])
+            staged = subprocess.run(["git", "cat-file", "blob", f":{name}"], cwd=root,
+                                    capture_output=True, check=True).stdout
+            self.assertEqual(staged, export)
+            (root / name).unlink()
+            subprocess.run(["git", "-c", "core.autocrlf=true", "checkout", "--", name],
+                           cwd=root, check=True)
+            self.assertEqual((root / name).read_bytes(), export)
+        self.assertFinding(self.repository({name: export}),
+                           f"{name}: binary file outside the approved paths")
+        self.assertEqual(self.repository({name: export}, allowlisted(name, export)), [])
+        # Editors leave it byte for byte too: no default text policy applies.
+        editorconfig = (ROOT / ".editorconfig").read_text(encoding="utf-8")
+        section = editorconfig.split("\n[*.reg]\n", 1)[1].split("\n\n", 1)[0].splitlines()
+        self.assertEqual(section, ["charset = unset", "end_of_line = unset",
+                                   "insert_final_newline = unset",
+                                   "trim_trailing_whitespace = false"])
+        for group in re.findall(r"^\[\*\.\{([^}]*)\}\]$", editorconfig, re.M):
+            self.assertNotIn("reg", group.split(","))
 
     def test_nul_byte_in_a_text_file_fails(self) -> None:
         self.assertFinding(self.repository({"notes.txt": b"text\0more"}),
