@@ -3,7 +3,7 @@
 Notable changes to K-LCR, from a user's point of view. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). It is neither a
-commit log nor release evidence. **No version has been released.**
+commit log nor release evidence.
 
 ## 🧭 Maintenance policy
 
@@ -60,9 +60,12 @@ Use only the categories an entry needs.
 
 ## [Unreleased]
 
-Work of *v0.1.0 - Repo setup*: the repository, its rules and its contracts;
-and, since 2026-11-13, of *v0.2.0 - Prototype setup*, whose purpose is a
-working prototype to refine afterwards. The prototype calculates an EU
+## [0.2.0] - 2026-12-26
+
+The first release. It holds the work of *v0.1.0 - Repo setup*, closed
+without a release (#23): the repository, its rules and its contracts; and,
+since 2026-11-13, of *v0.2.0 - Prototype setup*, whose purpose is a working
+prototype to refine afterwards (#249). The prototype calculates an EU
 Liquidity Coverage Ratio that nothing validates.
 
 ### Added
@@ -149,14 +152,14 @@ Liquidity Coverage Ratio that nothing validates.
 - [CONTRIBUTING.md](CONTRIBUTING.md), a [code of conduct](CODE_OF_CONDUCT.md)
   and [INSTALLATION.md](INSTALLATION.md): the host matrix, the developer
   setup, verified from a fresh clone on Linux, troubleshooting, and the Excel
-  steps, marked as not executed (#19).
+  steps, verified by the Excel run of #15 (#19).
 - The neutral VBA test harness in `tests/unit/` and its
   [guide](docs/methodology/TEST_HARNESS.md): stable case identifiers, exact,
   tolerance and expected-error assertions, expected and executed counts, a
   deterministic log, and four example modes that show a pass, a failure, a
-  skipped case and a cleanup failure. It is source only: it has not been
-  compiled or run in Excel, and `tools/test_vba_harness.py` checks its text
-  without Excel (#13).
+  skipped case and a cleanup failure. It was compiled and run in Excel on
+  2026-12-11 (#15), and `tools/test_vba_harness.py` checks its text without
+  Excel (#13).
 - The [prototype workbook](docs/PROTOTYPE.md) of the EU profile: its VBA
   source, self-test and macro-free template, the Python model
   `tools/lcr_spec.py` with tests that pin its demonstration figures, and two
@@ -213,4 +216,5 @@ Liquidity Coverage Ratio that nothing validates.
   bitness and hosts are not. The prototype compiled there, but its own run
   (**Run LCR**, `TEST_Engine`) has not been run in Excel.
 
-[Unreleased]: https://github.com/danielep71/K-LCR/commits/main
+[Unreleased]: https://github.com/danielep71/K-LCR/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/danielep71/K-LCR/releases/tag/v0.2.0

@@ -225,7 +225,7 @@ Labels do not assign priorities or milestones automatically.
   hours (#233). GitHub restricts
   `pull_request_target` on public repositories by default, and this
   repository does not use it. The workflow never checks out or runs pull
-  request contents; only its job can write pull requests.
+  request contents; only its `reconcile` job can write pull requests.
 
 ## 🧪 Local validation
 
@@ -256,7 +256,7 @@ Applies to `main` and every `release/**` branch:
 
 | Rule | Policy |
 | --- | --- |
-| Required status check | `Repository integrity`, the job of `.github/workflows/repository-integrity.yml`. The job has no `if` or `strategy`, and its pull request and push triggers filter only these branches, so it reports on every change. |
+| Required status check | `Repository integrity`, the job of `.github/workflows/repository-integrity.yml`. The job has no `if` or `strategy`; it runs on every pull request, and its push trigger filters only these branches, so it reports on every change. |
 
 - The Repository integrity check produces candidate-bound reports; it does
   not compile VBA, execute Excel or validate LCR calculations

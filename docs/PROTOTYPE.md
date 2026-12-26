@@ -215,5 +215,3 @@ difference is a point to settle when the prototype is refined.
   sensitivity label with an organization identifier and a directory-style
   author name in its properties, and a generated workbook is not source. Build
   one by hand or with `build_xlsm.py` as above.
-- **`VERSION`.** No version has been released, and `VERSION` is created only
-  when the first release is prepared ([RELEASING.md](../RELEASING.md)).
