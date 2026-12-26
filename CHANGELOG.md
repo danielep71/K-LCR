@@ -96,7 +96,8 @@ Liquidity Coverage Ratio that nothing validates.
   base and on pushes to `main` and `release/**` only (#198). Ruff and strict
   mypy cover the derivation scripts in `tests/` as well as `tools/`, and every
   workflow runs the same exact Python and Node.js patch releases, which
-  `workflow-invariants` holds (#234).
+  `workflow-invariants` holds (#234). A tool test keeps the versions that
+  `tools/README.md` documents equal to the lock file and the workflows (#245).
 - The regulatory source register and applicability map for both profiles,
   with stored EU source copies and my applicability decisions A01 to A09
   (#9, #126, #129).
