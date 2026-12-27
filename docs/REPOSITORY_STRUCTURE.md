@@ -117,7 +117,7 @@ are not claims that those components exist today.
 | AGENTS.md | Editorial and contribution rules | Present |
 | CONTRIBUTING.md, CODE_OF_CONDUCT.md, INSTALLATION.md | Contributor workflow, conduct policy, host matrix and developer setup | Present |
 | CHANGELOG.md, RELEASING.md | Notable changes; versioning, milestone closeout and release procedure | Present |
-| VERSION | The newest released version | Created with the first release |
+| VERSION | The newest released version | Present since the preparation of 0.2.0 (#249) |
 | docs/release/ | Milestone closeout template and the v0.1.0 file and documentation audits | Present |
 | docs/ | Governance, repository settings, scope, decisions, contracts and evidence guidance | Present |
 | docs/methodology/ | Source register, applicability map, stored EU sources, input, parameter and result contracts, test-case rules and validation plan | Present |

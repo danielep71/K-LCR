@@ -45,10 +45,9 @@
 > [!IMPORTANT]
 > **Prototype.** A [prototype workbook](docs/PROTOTYPE.md) of the EU
 > profile is in the repository: it calculates an LCR, and nothing validates
-> it. There is no validated workbook, Excel import/compile run or supported
-> host claim yet.
-> Windows desktop Excel 64-bit is an **engineering target**, not a tested
-> configuration. This project is intended for reference and independent
+> it. There is no validated workbook. On 2026-12-11 the VBA was imported,
+> compiled and its test harness run on one Windows desktop Excel 64-bit build
+> (#15); no other host is tested. This project is intended for reference and independent
 > validation, not operational reporting or production use.
 
 The selected implementation is Excel/VBA with separate EU and Basel profiles:

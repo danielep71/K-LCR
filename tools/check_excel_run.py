@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check the evidence of an Excel run of the neutral harness against one commit.
 
-The harness runs only in Excel, by hand (INSTALLATION.md, Recording host
+The harness runs only in Excel, by hand or with
+`tools/Run-KLCR-ExcelEvidence.ps1` (INSTALLATION.md, Recording host
 evidence). This reads what that run left in an evidence folder and checks it
 against the candidate commit, without Excel:
 

@@ -10,9 +10,10 @@ Treat its examples and outputs as unverified until independently validated.
 
 ## 📌 Supported versions
 
-No version of K-LCR has been released. The active release branch named in
+The newest version is 0.2.0, prepared for release on 2026-12-26 (#249). That
+version, the active release branch named in
 [docs/GOVERNANCE.md](docs/GOVERNANCE.md) and `main` are supported on a
-best-effort basis. Reports must identify a full commit SHA. Modified copies are
+best-effort basis; an older version is not. Reports must identify a full commit SHA. Modified copies are
 unsupported unless the problem reproduces in this repository.
 
 ## 📨 Report a vulnerability
@@ -76,7 +77,11 @@ uses a GitHub App installation token with Administration: read for the fetch
 step only and pushes to `traffic-history` with `contents: write`; its alert
 job has `issues: write` and no secret. The App's client ID and private key
 are in the `analytics` environment since 2026-11-05 (#17); no workbook
-execution workflow exists.
+execution workflow exists. The Release draft workflow runs on a pushed `v*`
+tag (#137): only its build job may write attestations (`id-token` and
+`attestations: write`) and only its draft job contents; it creates a draft
+release, never publishes one, and the job that writes runs no repository
+code.
 Update this inventory when workflows, tokens or security features change.
 
 ## 🛡️ Security features

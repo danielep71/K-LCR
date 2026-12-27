@@ -41,7 +41,7 @@ versions; each gate also writes `<gate>.log`.
 
 | Gate | Checks |
 | --- | --- |
-| `tool-tests` | Unit tests of the tooling (`tools/test_*.py`): this runner's status, report and missing-tool rules, the versions in *Tool versions* below against the lock file and the workflows, the issue-triage rules, the workflow invariants, the contract and case checkers, the binary-file, changelog, traffic-history and release rules (`test_release.py`), the VBA checks' valid and invalid fixtures (`test_check_vba.py`), the static consistency of the VBA test harness and its example suite (`test_vba_harness.py`: counts, identifiers, documented records, no host object), the component manifest's valid and invalid fixtures (`test_check_vba_manifest.py`), the Excel-run evidence checker on a complete synthetic folder and one change per rule (`test_check_excel_run.py`), the prototype's Python model and source check (`test_lcr_spec.py`, `test_check_source.py`), and its build tools: a rebuild of the template equals the tracked file part by part, with fixed dates and no author (`test_build_template.py`, which needs openpyxl: skipped locally without it, run on GitHub Actions), and the parts of the workbook builder and the LibreOffice smoke test that need no LibreOffice (`test_build_xlsm.py`). |
+| `tool-tests` | Unit tests of the tooling (`tools/test_*.py`): this runner's status, report and missing-tool rules, the versions in *Tool versions* below against the lock file and the workflows, the issue-triage rules, the workflow invariants, the contract and case checkers, the binary-file, changelog, traffic-history and release rules (`test_release.py`), the VBA checks' valid and invalid fixtures (`test_check_vba.py`), the static consistency of the VBA test harness and its example suite (`test_vba_harness.py`: counts, identifiers, documented records, no host object), the component manifest's valid and invalid fixtures (`test_check_vba_manifest.py`), the Excel-run evidence checker on a complete synthetic folder and one change per rule (`test_check_excel_run.py`), the prototype's Python model and source check (`test_lcr_spec.py`, `test_check_source.py`), the Windows launchers against their scripts (`test_windows_launchers.py`), and the prototype's build tools: a rebuild of the template equals the tracked file part by part, with fixed dates and no author (`test_build_template.py`, which needs openpyxl: skipped locally without it, run on GitHub Actions), and the parts of the workbook builder and the LibreOffice smoke test that need no LibreOffice (`test_build_xlsm.py`). |
 | `labels-sync-self-test` | The label synchronizer's validation and reconciliation fixtures. |
 | `labels-manifest` | `.github/labels.json` is a valid schema-2 catalogue: one `labels` list, no overlays. |
 | `labels-drift-self-test` | The read-only drift detector's fixtures. |
@@ -74,9 +74,10 @@ reconciliation and drift detection stay in those workflows.
 
 `Sync-KLCR-VBA.ps1` imports the repository's VBA into a workbook built from
 `src/workbook/LCR_Template.xlsx`, by Excel's VBA object model, in the mode
-and with the components that `vba-projects.json` lists. The `.cmd` files run
-it for a workbook dragged onto them; `Sync-KLCR-VBA-Downloads.cmd` imports the
-modules found in a folder instead. With `-FromTemplate` it first builds the
+and with the components that `vba-projects.json` lists. `Sync-KLCR-VBA.cmd`
+runs it for a workbook dragged onto it, or, double-clicked, builds a fresh
+development workbook from the template at `test-results\K-LCR_Development.xlsm`;
+`Sync-KLCR-VBA-Downloads.cmd` imports the modules found in a folder instead. With `-FromTemplate` it first builds the
 workbook from the template. It needs Windows Excel and *Trust access to the
 VBA project object model*; the procedure, its safeguards and its exit codes
 are in [INSTALLATION.md](../INSTALLATION.md#synchronizing-vba).
@@ -86,7 +87,7 @@ source component is missing from the manifest, imports forms from the
 repository only and never runs the VBA. A development synchronization also
 prepares the evidence folder of an Excel run: it exports the workbook's
 modules and writes `candidate.txt` (below). No test runs it: it needs Windows
-Excel, and it has not yet been run on a host (#14).
+Excel. It ran on Windows Excel on 2026-12-11 (#14, #15).
 
 <a id="excel-run-evidence"></a>
 
@@ -107,15 +108,24 @@ python tools/check_excel_run.py test-results/excel-run --commit <commit>
 ```
 
 `Run-KLCR-ExcelEvidence.ps1` (or `Run-KLCR-ExcelEvidence.cmd`, which runs it
-with `-AllowVbomAccess`) records the whole run unattended on Windows Excel:
+with `-AllowVbomAccess` and the arguments it is given) records the whole run unattended on Windows Excel:
 two synchronizations, the compile through the VBE, the harness run,
 `host.txt` from what it observed and the check, each Excel step under a time
 limit that stops Excel instead of waiting on a dialog
 ([INSTALLATION.md](../INSTALLATION.md#unattended-run)). No test runs it: it
 needs Windows Excel. It recorded the run of 2026-12-11 (#15).
 
-It is not a gate of `check.py`: it needs a recorded run, and none has been
-recorded (#15). `test_check_excel_run.py`, in `tool-tests`, checks it on a
+`Verify-KLCR-Branch.ps1` (or `Verify-KLCR-Branch.cmd`) runs the repository
+checks of a branch of `origin`, and, without `-Quick`, the Excel run, in a
+detached worktree of its own, keeps the results under
+`test-results\verify\` and prints a summary to report
+([INSTALLATION.md](../INSTALLATION.md#verifying-a-branch)).
+`test_windows_launchers.py`, in `tool-tests`, checks that each `.cmd` names an
+existing script and passes only parameters it declares; no test runs a
+launcher.
+
+It is not a gate of `check.py`: it needs a run recorded on Windows Excel
+(#15). `test_check_excel_run.py`, in `tool-tests`, checks it on a
 complete synthetic folder and on one change per rule; those logs are written
 from the documented outcomes of the harness, not recorded in Excel.
 
