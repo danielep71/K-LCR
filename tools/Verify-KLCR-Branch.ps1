@@ -44,8 +44,10 @@ host without every tool of INSTALLATION.md (Developer setup).
 .PARAMETER Python
 The command that starts Python 3.13 for the repository checks. Default: the
 checkout's .venv\Scripts\python.exe when it exists, otherwise "py -3" when
-the Python launcher exists, otherwise "python". The Excel run receives it
-only when it is given here.
+the Python launcher exists, otherwise "python". When it is a file, its folder
+is put first on PATH during the checks, so that the tools installed beside
+it (Ruff, mypy) are found. The Excel run receives it only when it is given
+here.
 
 .PARAMETER TimeoutSeconds
 The time limit of each Excel step, passed to the Excel run. Default 600.
@@ -182,6 +184,13 @@ try {
     $pythonCommand = Resolve-Python
     $checkMode = if ($AllowMissing) { "--allow-missing" } else { "--ci" }
     Write-Host "Running the repository checks ($checkMode)..."
+    # A Python given by path (such as the checkout's .venv) brings its own
+    # tools, which check.py finds on PATH: put its folder first while it runs.
+    $savedPath = $env:PATH
+    if (Test-Path -LiteralPath $pythonCommand[0] -PathType Leaf) {
+        $pythonFolder = Split-Path -Parent (Resolve-Path -LiteralPath $pythonCommand[0]).ProviderPath
+        $env:PATH = $pythonFolder + [System.IO.Path]::PathSeparator + $env:PATH
+    }
     Push-Location -LiteralPath $worktree
     try {
         $pythonExe = $pythonCommand[0]
@@ -192,6 +201,7 @@ try {
     }
     finally {
         Pop-Location
+        $env:PATH = $savedPath
     }
     $report = Join-Path (Join-Path $worktree "test-results") "repository-integrity.json"
     $status = ""

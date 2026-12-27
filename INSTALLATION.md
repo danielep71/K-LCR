@@ -329,7 +329,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Verify-KLCR-Bran
 | --- | --- |
 | Fetches the branch and fixes its commit | `git fetch origin <branch>`, then the full SHA of `origin/<branch>` |
 | Works in a worktree of its own | A detached worktree of that commit next to the checkout, `K-LCR-verify-<12 characters of the SHA>`; the checkout, its branch and its local changes stay as they are |
-| Runs the repository checks | `python tools/check.py --ci` in the worktree; `-AllowMissing` runs `--allow-missing` instead, which ends INCOMPLETE, never PASS. Python is `-Python`, else the checkout's `.venv\Scripts\python.exe`, else `py -3`, else `python` |
+| Runs the repository checks | `python tools/check.py --ci` in the worktree; `-AllowMissing` runs `--allow-missing` instead, which ends INCOMPLETE, never PASS. Python is `-Python`, else the checkout's `.venv\Scripts\python.exe`, else `py -3`, else `python`; a Python given as a file puts its folder first on `PATH` during the checks, so its Ruff and mypy are used |
 | Records the Excel run, unless `-Quick` | The worktree's `Run-KLCR-ExcelEvidence.ps1 -AllowVbomAccess`, with `-TimeoutSeconds` (default 600) |
 | Keeps the results | Copies the worktree's `test-results` into the checkout's ignored `test-results\verify\<branch>-<SHA>\` with `summary.txt`, then removes the worktree unless `-KeepWorktree` |
 | Prints a summary to report | Branch, full SHA, mode, each result and the exit code: 0 every step that ran passed, 1 a step failed, 2 nothing failed but a step did not run or was INCOMPLETE or `NOT_RUN` |
