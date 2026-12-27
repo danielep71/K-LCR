@@ -1,6 +1,6 @@
 # 🏛️ Repository governance
 
-[![Branch: release/0.2.0](https://img.shields.io/badge/Branch-release%2F0.2.0-217346?style=flat-square)](#-ownership-and-development-target)
+[![Branch: release/0.3.0](https://img.shields.io/badge/Branch-release%2F0.3.0-217346?style=flat-square)](#-ownership-and-development-target)
 [![Checks: Repository integrity](https://img.shields.io/badge/Checks-Repository_integrity-0969da?style=flat-square)](#-local-validation)
 
 K-LCR uses a 20-label catalogue and the issue-triage rules defined below.
@@ -10,14 +10,15 @@ The application profile has no additional labels.
 ## 👤 Ownership and development target
 
 I, Daniele Penza (@danielep71), decide scope, priorities and release integration.
-All development goes first into **release/0.2.0**. The GitHub default branch
+All development goes first into **release/0.3.0**. The GitHub default branch
 remains main, but it is not the development target. This includes documentation,
 tooling, dependency updates and fixes.
 
 | Branch | Role |
 | --- | --- |
 | main | Integrated baseline; accepts only a release integration PR after my explicit authorization for that candidate, apart from the Dependabot security-update pull requests that GitHub opens against it ([below](#dependabot-security-updates)). |
-| release/0.2.0 | Active development/integration branch; created from the tip of release/0.1.0 at 09facefea0bd5cfbe1db7835e7f69d6b81fb6a62 on 2026-12-20 for v0.2.0 - Prototype setup (#231). |
+| release/0.3.0 | Active development/integration branch; created from the tip of release/0.2.0 at 019f3ec39c0f60e993f23f3bc5861f513d431e57 on 2026-12-27 for v0.3.0 - Architecture and regulatory alignment (#356). |
+| release/0.2.0 | Retired on 2026-12-27 (#356); created from the tip of release/0.1.0 at 09facefea0bd5cfbe1db7835e7f69d6b81fb6a62 on 2026-12-20 for v0.2.0 - Prototype setup (#231), which I published on 2026-12-27 as the tag `v0.2.0` (#249). Frozen: it takes no pull request, and it stays because the rulesets refuse the deletion of a release branch. |
 | release/0.1.0 | Retired on 2026-12-20 (#231); created from main at ff01720c79633d28ba342a7a1ac2c6836aafdf95 on 2026-10-28 for v0.1.0 - Repo setup, which I closed on 2026-12-11 (#229). Frozen: it takes no pull request, and it stays because the rulesets refuse the deletion of a release branch. |
 | `docs/<issue>-<slug>`, `fix/<issue>-<slug>`, `feat/<issue>-<slug>`, `chore/<issue>-<slug>` | Short-lived task branches cut from the active release branch; PRs target the active release branch. No other prefix ([AGENTS.md](../AGENTS.md)). |
 | `release/X.Y.Z` | Release branch naming: version digits only, without a `v` prefix. |

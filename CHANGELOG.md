@@ -60,6 +60,12 @@ Use only the categories an entry needs.
 
 ## [Unreleased]
 
+### Changed
+
+- Governance: `release/0.3.0` is the development branch since 2026-12-27,
+  after `release/0.2.0`, which is retired and frozen; Dependabot version
+  updates target it (#356).
+
 ## [0.2.0] - 2026-12-26
 
 The first release. It holds the work of *v0.1.0 - Repo setup*, closed
