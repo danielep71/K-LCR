@@ -39,7 +39,7 @@ the exact commit you are working on:
 ```sh
 git clone https://github.com/danielep71/K-LCR.git
 cd K-LCR
-git switch release/0.2.0
+git switch release/0.3.0
 git rev-parse HEAD
 git status --short
 ```
@@ -322,7 +322,7 @@ double-click it and answer the two questions:
 
 ```powershell
 tools\Verify-KLCR-Branch.cmd feat/252-windows-launchers quick
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Verify-KLCR-Branch.ps1 -Branch release/0.2.0
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Verify-KLCR-Branch.ps1 -Branch release/0.3.0
 ```
 
 | It does | Details |

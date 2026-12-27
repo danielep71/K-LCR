@@ -17,10 +17,10 @@ the version and changelog rules are in
 
 | Item | State |
 | --- | --- |
-| Released versions | 0.2.0, dated 2026-12-26 and prepared for release by my decision of 2026-12-26 (#249); the annotated tag `v0.2.0` and the published release follow only once I decide to publish |
+| Released versions | 0.2.0, dated 2026-12-26; I published it on 2026-12-27 as the annotated tag `v0.2.0` on `743efbe` and its GitHub release (#249) |
 | `VERSION` | `0.2.0`, created by the preparation of 0.2.0 (#249) |
-| Active release branch | `release/0.2.0`, since 2026-12-20 (#231); `release/0.1.0` is retired and frozen |
-| Open milestones | *v0.2.0 - Prototype setup*, due 2026-12-31; its closeout and release are #249 |
+| Active release branch | `release/0.3.0`, since 2026-12-27 (#356); `release/0.2.0` and `release/0.1.0` are retired and frozen |
+| Open milestones | *v0.3.0 - Architecture and regulatory alignment*, due 2027-01-17, and the later milestones up to *v1.0.0 - First release*, due 2027-06-30; I closed *v0.2.0 - Prototype setup* on 2026-12-27 (#249) |
 | v0.1.0 outcome | Closed without a release, by my decision of 2026-11-07 (#23): no tag, no published version, and the changelog stays under `[Unreleased]`; I closed the milestone *v0.1.0 - Repo setup* on 2026-12-11; this record gave 2026-11-13 from #174, but the milestone stayed open on GitHub until then (#229) |
 
 <a id="what-a-version-means"></a>
