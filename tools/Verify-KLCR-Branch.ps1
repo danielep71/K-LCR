@@ -116,10 +116,11 @@ function Invoke-Git {
 function Resolve-Python {
     # The command and arguments that start Python 3 for the checks.
     if (-not [string]::IsNullOrWhiteSpace($Python)) {
-        # An existing file is one executable, even with spaces in its path;
+        # An existing file is one executable, even with spaces in its path,
+        # taken as a full path so that a change of folder keeps it;
         # anything else is a command and its arguments, such as "py -3".
         if (Test-Path -LiteralPath $Python -PathType Leaf) {
-            return , @($Python)
+            return , @((Resolve-Path -LiteralPath $Python).ProviderPath)
         }
         return , @($Python -split '\s+' | Where-Object { $_ })
     }
@@ -229,7 +230,7 @@ try {
         $runArgs = @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", $runner,
             "-AllowVbomAccess", "-TimeoutSeconds", [string]$TimeoutSeconds)
         if (-not [string]::IsNullOrWhiteSpace($Python)) {
-            $runArgs += @("-Python", $Python)
+            $runArgs += @("-Python", ($pythonCommand -join " "))
         }
         & powershell.exe @runArgs
         $excelCode = $LASTEXITCODE
