@@ -210,6 +210,12 @@ onto `tools/Sync-KLCR-VBA.cmd`, or run:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Sync-KLCR-VBA.ps1 -WorkbookPath "C:\path\K-LCR.xlsm" -Mode Development
 ```
 
+Double-clicked, with no workbook dragged onto it, `tools/Sync-KLCR-VBA.cmd`
+builds a fresh development workbook from the template instead, at
+`test-results\K-LCR_Development.xlsm`, replaced on every run
+(`-Mode Development -FromTemplate -IncludeSheets`); a dragged workbook is
+synchronized as it is and never rebuilt.
+
 | It does | Details |
 | --- | --- |
 | Imports the components of one workbook | `-Mode Production` or `-Mode Development`, as listed in `tools/vba-projects.json`. Without `-Mode` it asks. A component found under a source folder but missing from the manifest stops it before Excel is opened. |
@@ -301,7 +307,36 @@ recorded failure, and Excel is stopped. The report is saved as
 `test-results\excel-run-report.txt`, and the launcher opens it. The exit code
 is the check's (0 `PASS`, 1 `FAIL`, 2 `NOT_RUN`), or 1 when a step failed
 before it. Then do step 7. It ran on 2026-12-11 (#15); its first attempt
-stopped on an exit code it could not read, fixed in #220.
+stopped on an exit code it could not read, fixed in #220. The launcher passes
+its arguments to the script, for example `-TimeoutSeconds 900`, always adds
+`-AllowVbomAccess` (do not repeat it), and waits for a key before closing.
+
+<a id="verifying-a-branch"></a>
+
+### A branch of origin, in one step
+
+`tools\Verify-KLCR-Branch.cmd` checks out a branch of `origin`, such as the
+head of a pull request, and runs its checks without touching the checkout it
+starts from. Give the branch, and `quick` for the repository checks only, or
+double-click it and answer the two questions:
+
+```powershell
+tools\Verify-KLCR-Branch.cmd feat/252-windows-launchers quick
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Verify-KLCR-Branch.ps1 -Branch release/0.2.0
+```
+
+| It does | Details |
+| --- | --- |
+| Fetches the branch and fixes its commit | `git fetch origin <branch>`, then the full SHA of `origin/<branch>` |
+| Works in a worktree of its own | A detached worktree of that commit next to the checkout, `K-LCR-verify-<12 characters of the SHA>`; the checkout, its branch and its local changes stay as they are |
+| Runs the repository checks | `python tools/check.py --ci` in the worktree; `-AllowMissing` runs `--allow-missing` instead, which ends INCOMPLETE, never PASS. Python is `-Python`, else the checkout's `.venv\Scripts\python.exe`, else `py -3`, else `python` |
+| Records the Excel run, unless `-Quick` | The worktree's `Run-KLCR-ExcelEvidence.ps1 -AllowVbomAccess`, with `-TimeoutSeconds` (default 600) |
+| Keeps the results | Copies the worktree's `test-results` into the checkout's ignored `test-results\verify\<branch>-<SHA>\` with `summary.txt`, then removes the worktree unless `-KeepWorktree` |
+| Prints a summary to report | Branch, full SHA, mode, each result and the exit code: 0 every step that ran passed, 1 a step failed, 2 nothing failed but a step did not run or was INCOMPLETE or `NOT_RUN` |
+
+A worktree of the same commit that an earlier run left with `-KeepWorktree`
+must be removed first, with `git worktree remove`. The quick mode ran on Linux
+with PowerShell 7 on 2026-12-27 (#252).
 
 ### Step by step
 
