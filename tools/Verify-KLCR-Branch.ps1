@@ -70,7 +70,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Verify-KLCR-Bran
 Runs the repository checks of the branch.
 
 .EXAMPLE
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Verify-KLCR-Branch.ps1 -Branch release/0.2.0
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Verify-KLCR-Branch.ps1 -Branch release/0.3.0
 
 Runs the repository checks and records the Excel run of the branch.
 #>
