@@ -191,6 +191,12 @@ Liquidity Coverage Ratio that nothing validates.
   `PASS`, `FAIL` or `NOT_RUN`. INSTALLATION.md describes the procedure, and
   `tools/Run-KLCR-ExcelEvidence.ps1` runs it unattended with one command
   (#218, #220).
+- Windows launchers (#252): double-clicked, `tools/Sync-KLCR-VBA.cmd` builds
+  a fresh development workbook from the template in `test-results\`;
+  `tools/Run-KLCR-ExcelEvidence.cmd` passes its arguments and waits before
+  closing; `tools/Verify-KLCR-Branch.cmd` runs the repository checks of a
+  branch of `origin`, and the Excel run unless asked for the quick mode, in a
+  worktree of its own, and prints a summary to report.
 
 ### Validation
 
