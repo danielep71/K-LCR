@@ -222,6 +222,11 @@ function Invoke-Sync {
 function Resolve-Python {
     # The command and arguments that start Python 3.
     if (-not [string]::IsNullOrWhiteSpace($Python)) {
+        # An existing file is one executable, even with spaces in its path;
+        # anything else is a command and its arguments, such as "py -3".
+        if (Test-Path -LiteralPath $Python -PathType Leaf) {
+            return , @($Python)
+        }
         $parts = @($Python -split '\s+' | Where-Object { $_ })
         return , $parts
     }
