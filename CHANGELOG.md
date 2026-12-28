@@ -65,6 +65,9 @@ Use only the categories an entry needs.
 - Governance: `release/0.3.0` is the development branch since 2026-12-27,
   after `release/0.2.0`, which is retired and frozen; Dependabot version
   updates target it (#356).
+- Governance: an open prerequisite prevents completing an issue, not
+  preparing it. A dependent issue may start before its prerequisite ends;
+  the prerequisite starts no later and ends earlier than the issue (#363).
 
 ## [0.2.0] - 2026-12-26
 

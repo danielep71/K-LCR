@@ -140,6 +140,13 @@ External condition: for an external blocker. Apply blocked only while a
 named prerequisite is unresolved or an External condition: line is present;
 replace that line when the condition is met. Review dependent issues when a prerequisite
 closes. Pull-request references do not count as blocking prerequisites.
+An open prerequisite prevents completing the dependent issue, not preparing
+it: I do not merge the dependent work, or close the issue, while the
+prerequisite is open, but I may start preparing it before the prerequisite's
+target end date. The dates follow from that: a prerequisite starts no later
+than the issue that depends on it, and its target end date is earlier than
+that issue's target end date. I decided this on 2026-12-28 (#363), keeping the
+overlapping plan of v0.3.0 to v1.0.0.
 
 The read-only Issue triage workflow audits open issues on issue events,
 milestone events and manual dispatch. Findings require my triage; the workflow never edits
@@ -187,7 +194,7 @@ Status and triage labels:
 
 | Label | Use |
 | --- | --- |
-| `blocked` | A named open prerequisite or an External condition: line prevents progress; remove it when none remains |
+| `blocked` | A named open prerequisite or an External condition: line is unresolved, so the work cannot be completed; remove it when none remains |
 | `question` | I need further information or need to make a decision |
 | `help wanted` | I welcome external investigation, implementation, validation, or review |
 | `good first issue` | Well-scoped task suitable for a first contribution |
