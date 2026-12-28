@@ -215,11 +215,11 @@ try {
     if (Test-Path -LiteralPath $report -PathType Leaf) {
         $data = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
         $status = [string]$data.status
-        # The gates that did not run name the tool missing from PATH.
+        # The gates that did not run name the missing tool.
         $notRun = @($data.checks | Where-Object { $_.status -eq "not-run" } |
             ForEach-Object { ([string]$_.detail) -replace " not available$", "" } | Sort-Object -Unique)
         if ($notRun.Count -gt 0) {
-            $missing = "; not run, missing from PATH: " + ($notRun -join ", ") +
+            $missing = "; not run, tools missing: " + ($notRun -join ", ") +
                 " (INSTALLATION.md, Developer setup)"
         }
     }

@@ -136,7 +136,9 @@ that line in a new one. `tools\Verify-KLCR-Branch.ps1` uses the checkout's
 `.venv` by itself and puts its folder first on `PATH`; Node.js and actionlint
 must be on `PATH` when it starts. When a tool is missing, `check.py` ends with
 a line naming every missing tool, and the summary of `Verify-KLCR-Branch`
-repeats it.
+repeats it. `check.py` runs mypy as `python -m mypy`, never through the
+`mypy.exe` launcher that pip writes in `.venv\Scripts`: a Windows security
+policy can refuse to start that launcher with "Access is denied".
 
 | Mode | Result |
 | --- | --- |

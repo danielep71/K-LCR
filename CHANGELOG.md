@@ -77,8 +77,10 @@ Use only the categories an entry needs.
   the prerequisite starts no later and ends earlier than the issue (#363).
 - Tooling: the hash lock `tools/requirements-quality-ci.txt` also lists the
   CPython 3.13 wheels for Windows x86_64, and INSTALLATION.md gives the
-  Windows developer setup; `tools/check.py` names the tools missing from
-  `PATH`, and stops with a message when Git is missing (#355).
+  Windows developer setup; `tools/check.py` names the missing tools, stops
+  with a message when Git is missing and runs mypy as `python -m mypy`, which
+  a Windows policy does not block as it can block the `mypy.exe` launcher
+  (#355).
 - Tests: the tool tests start about 740 processes instead of about 2,400:
   `check_excel_run.py` reads the commit's files with one
   `git cat-file --batch`, and the VBA check fixtures list their files without
