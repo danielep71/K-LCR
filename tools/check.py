@@ -48,6 +48,12 @@ def label(status: str) -> str:
     return status.upper().replace("-", " ")
 
 
+# mypy runs as a module of this Python, not through the mypy.exe launcher that
+# pip writes: a security policy on Windows can refuse to start that launcher,
+# which is unique to each installation, with "Access is denied" (#355).
+MYPY = (sys.executable, "-m", "mypy")
+
+
 def run(command: Sequence[str], root: Path, stdin: str | None = None) -> tuple[int, str]:
     try:
         completed = subprocess.run(
@@ -83,9 +89,9 @@ def mypy_strict_probe(root: Path, scratch: Path) -> tuple[int, str]:
     """Prove strict mode is active: an unannotated function is rejected."""
     probe = scratch / "strict_probe.py"
     probe.write_text("def probe(value: int) -> int:\n    return value\n", encoding="utf-8")
-    ok_code, ok_log = run(["mypy", "--no-pretty", "--no-incremental", str(probe)], root)
+    ok_code, ok_log = run([*MYPY, "--no-pretty", "--no-incremental", str(probe)], root)
     probe.write_text("def probe(value):\n    return value\n", encoding="utf-8")
-    bad_code, bad_log = run(["mypy", "--no-pretty", "--no-incremental", str(probe)], root)
+    bad_code, bad_log = run([*MYPY, "--no-pretty", "--no-incremental", str(probe)], root)
     log = f"annotated (expected pass):\n{ok_log}\nunannotated (expected fail):\n{bad_log}"
     rejected = bad_code != 0 and "[no-untyped-def]" in bad_log
     return (0 if ok_code == 0 and rejected else 1), log
@@ -108,7 +114,7 @@ def default_gates() -> list[Gate]:
         Gate("tracked-text", "python", (python, "tools/check_files.py")),
         Gate("ruff", "ruff", ("ruff", "check", "--no-cache", "tools", "tests")),
         Gate("ruff-complexity-probe", "ruff", probe=ruff_complexity_probe),
-        Gate("mypy", "mypy", ("mypy", "--no-incremental")),
+        Gate("mypy", "mypy", (*MYPY, "--no-incremental")),
         Gate("mypy-strict-probe", "mypy", probe=mypy_strict_probe),
         Gate("actionlint", "actionlint", ("actionlint", "-no-color")),
         Gate("workflow-invariants", "pyyaml", (python, "tools/check_workflows.py")),
@@ -126,6 +132,8 @@ def default_gates() -> list[Gate]:
 
 
 def available(tool: str) -> bool:
+    if tool == "mypy":
+        return importlib.util.find_spec("mypy") is not None
     if tool == "pyyaml":
         # On GitHub Actions the gate runs anyway, so a missing PyYAML fails it.
         return importlib.util.find_spec("yaml") is not None or bool(os.environ.get("GITHUB_ACTIONS"))
@@ -134,7 +142,7 @@ def available(tool: str) -> bool:
 
 def tool_versions(gates: Sequence[Gate], root: Path) -> dict[str, str]:
     flags = {"python": "--version", "node": "--version", "ruff": "--version",
-             "mypy": "--version", "actionlint": "-version"}
+             "actionlint": "-version"}
     versions: dict[str, str] = {}
     for tool in sorted({tool for gate in gates for tool in gate.tools}):
         if not available(tool):
@@ -143,6 +151,8 @@ def tool_versions(gates: Sequence[Gate], root: Path) -> dict[str, str]:
         if tool == "pyyaml":
             code, log = run([sys.executable, "-c", "import yaml; print('PyYAML', yaml.__version__)"],
                             root)
+        elif tool == "mypy":
+            code, log = run([*MYPY, "--version"], root)
         else:
             executable = sys.executable if tool == "python" else tool
             code, log = run([executable, flags.get(tool, "--version")], root)
@@ -157,7 +167,7 @@ def run_gates(gates: Sequence[Gate], root: Path, output: Path) -> list[Result]:
         for gate in gates:
             gone = next((tool for tool in gate.tools if not available(tool)), None)
             if gone is not None:
-                code, log = -1, f"{gone} is not installed or not on PATH"
+                code, log = -1, f"{gone} is not installed, or not on PATH"
             elif gate.probe is not None:
                 code, log = gate.probe(root, Path(scratch))
             else:
@@ -227,12 +237,21 @@ def main(argv: Sequence[str] | None = None, gates: Sequence[Gate] | None = None)
     output = (root / args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=True)
     selected = list(default_gates() if gates is None else gates)
+    if shutil.which("git") is None:
+        print("git is not installed or not on PATH: the checks read the commit and the "
+              "working tree with it (INSTALLATION.md, Developer setup)", flush=True)
+        return 2
     sha = git(root, "rev-parse", "HEAD").strip()
     dirty = bool(git(root, "status", "--porcelain", "--untracked-files=normal"))
     results = run_gates(selected, root, output)
     status = overall_status(results, ci=args.ci, dirty=dirty, allow_missing=args.allow_missing)
     if args.ci and dirty:
         print("working tree is dirty: --ci requires a clean checkout", flush=True)
+    missing = sorted({r.detail.removesuffix(" not available") for r in results
+                      if r.status == "not-run"})
+    if missing:
+        print(f"not run, tools missing: {', '.join(missing)} (INSTALLATION.md, "
+              "Developer setup)", flush=True)
     report: dict[str, Any] = {
         "schema_version": 1,
         "candidate_sha": sha,

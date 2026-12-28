@@ -242,6 +242,11 @@ class ConfigTests(unittest.TestCase):
                 raise RuntimeError("PyYAML is required on GitHub Actions "
                                    "(tools/requirements-quality-ci.txt)")
             raise unittest.SkipTest("PyYAML is not installed; skipped locally only")
+        # The catalogue is validated by .github/scripts/labels-sync.mjs.
+        if shutil.which("node") is None:
+            if os.environ.get("GITHUB_ACTIONS"):
+                raise RuntimeError("Node.js is required on GitHub Actions")
+            raise unittest.SkipTest("Node.js is not installed; skipped locally only")
 
     def test_repository_configuration_passes(self) -> None:
         self.assertEqual(check_issues.config_findings(ROOT), [])
@@ -392,6 +397,20 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(check_issues.flow_list(text, "title"), [])
 
 
+def catalogue() -> set[str]:
+    """The label names of .github/labels.json, read without Node.js."""
+    data = json.loads((ROOT / ".github/labels.json").read_text(encoding="utf-8"))
+    return {str(label["name"]) for label in data["labels"]}
+
+
+class CatalogueTests(unittest.TestCase):
+    def test_a_missing_node_is_reported_by_name(self) -> None:
+        with unittest.mock.patch("check_issues.subprocess.run",
+                                 side_effect=FileNotFoundError("node")), \
+                self.assertRaisesRegex(ValueError, "Node.js is not installed or not on PATH"):
+            check_issues.catalogue_labels(ROOT)
+
+
 class MainTests(unittest.TestCase):
     def test_input_mode_reports_and_exits_nonzero_on_findings(self) -> None:
         items = [
@@ -405,9 +424,13 @@ class MainTests(unittest.TestCase):
             source = Path(directory) / "issues.json"
             source.write_text(json.dumps(items), encoding="utf-8")
             output = Path(directory) / "report.json"
+            # The catalogue comes from labels.json without Node.js (#355); ConfigTests
+            # run the validation through labels-sync.mjs.
             with contextlib.redirect_stdout(io.StringIO()) as stdout, \
                     unittest.mock.patch.object(check_issues, "configured_assignee",
-                                               return_value="triage-person"):
+                                               return_value="triage-person"), \
+                    unittest.mock.patch.object(check_issues, "catalogue_labels",
+                                               return_value=catalogue()):
                 code = check_issues.main(["--root", str(ROOT), "--input", str(source),
                                           "--output", str(output), "--repo-name", REPOSITORY])
             self.assertEqual(code, 1)

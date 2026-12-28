@@ -14,22 +14,28 @@ from __future__ import annotations
 
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePath
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_COLUMNS = 120
 
 
+def report_path(path: PurePath, root: PurePath) -> str:
+    """The path as findings give it: relative to root, with "/" on every platform."""
+    return path.relative_to(root).as_posix()
+
+
 def components(root: Path) -> list[Path]:
-    """The VBA components of src/ and tests/, in a fixed order."""
-    return (sorted(root.glob("src/**/*.bas")) + sorted(root.glob("src/**/*.cls"))
-            + sorted(root.glob("tests/**/*.bas")))
+    """The VBA components of src/ and tests/, in the same order on every platform."""
+    def ordered(pattern: str) -> list[Path]:
+        return sorted(root.glob(pattern), key=lambda path: report_path(path, root))
+    return ordered("src/**/*.bas") + ordered("src/**/*.cls") + ordered("tests/**/*.bas")
 
 
 def problems_in(path: Path, root: Path) -> list[str]:
     """What is wrong with one component, one finding per line."""
     raw = path.read_bytes()
-    rel = path.relative_to(root)
+    rel = report_path(path, root)
     found: list[str] = []
     try:
         raw.decode("ascii")

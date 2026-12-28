@@ -1,18 +1,24 @@
-# Hash-locked CPython 3.13 / Linux x86_64 CI requirements for Ruff, mypy,
+# Hash-locked CPython 3.13 requirements for Ruff, mypy,
 # PyYAML (the workflow-invariants and issue-config gates) and openpyxl with its
 # type stubs (the prototype's template builder, tools/build_template.py).
-# Every hash was checked against PyPI. Regenerate only after reviewing package
-# provenance and wheel hashes; see INSTALLATION.md.
+# Each package lists the wheel for Linux x86_64 (CI) and, where it differs, the
+# wheel for Windows x86_64 (a developer host, #355). Every hash was checked
+# against PyPI. Regenerate only after reviewing package provenance and wheel
+# hashes; see INSTALLATION.md.
 # CI installs with --only-binary=:all: --require-hashes.
 
 ruff==0.17.7 \
-    --hash=sha256:2efb76d650e55ea77211887e8ebfad1ba419e289fe17ec2db543bdc07553489f
+    --hash=sha256:2efb76d650e55ea77211887e8ebfad1ba419e289fe17ec2db543bdc07553489f \
+    --hash=sha256:ce9915aa189ff1155a9c63b3fd65127735e7b1c7029cea164fed28e26088df3a
 mypy==2.4.1 \
-    --hash=sha256:1fb70621535c22fd4b1a0450d37ed1d6c5eb39656a1cebfb189084c12de54ba7
+    --hash=sha256:1fb70621535c22fd4b1a0450d37ed1d6c5eb39656a1cebfb189084c12de54ba7 \
+    --hash=sha256:acdd82cb3a2eb10720e87706a128d75785d005a8c47e36a4973221524f41fc56
 ast-serialize==0.13.1 \
-    --hash=sha256:9f99786e0d62082a5b121b3437f3167562133711df22128de1e9886f57f0b226
+    --hash=sha256:9f99786e0d62082a5b121b3437f3167562133711df22128de1e9886f57f0b226 \
+    --hash=sha256:ddf7cbc9c8abf70102c4a088efe154bb86bfb825b0a10e556d2b15972cf99bd7
 librt==0.17.0 \
-    --hash=sha256:e3dad4792d84979f5f1aaa46d22cd062b15f4551bcadc7d2b695d42aac971bf5
+    --hash=sha256:e3dad4792d84979f5f1aaa46d22cd062b15f4551bcadc7d2b695d42aac971bf5 \
+    --hash=sha256:0025ba147ad6b9fce960fd1cdbd6874fc2b6b2b423deeee16e1ed4319b490bde
 mypy-extensions==1.2.0 \
     --hash=sha256:993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768
 pathspec==1.1.1 \
@@ -20,7 +26,8 @@ pathspec==1.1.1 \
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
 pyyaml==6.0.4 \
-    --hash=sha256:50588147ab2c6a59b5f990a4905db80899a6c2bd197e046a6201f1e67587e794
+    --hash=sha256:50588147ab2c6a59b5f990a4905db80899a6c2bd197e046a6201f1e67587e794 \
+    --hash=sha256:0a3a351f04dc124f9357512bdb80ac37cd1750cf1371da33e7cbb96d80ac865f
 openpyxl==3.1.5 \
     --hash=sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2
 et-xmlfile==2.0.0 \

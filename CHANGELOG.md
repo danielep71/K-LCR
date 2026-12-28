@@ -60,6 +60,13 @@ Use only the categories an entry needs.
 
 ## [Unreleased]
 
+### Added
+
+- Documentation: the README shows my one-page poster *Liquidity coverage
+  ratio at a glance* (state of play 27 December 2026), linked to the A1 PDF
+  in `docs/assets/`; it summarises the regulation, not what the prototype
+  calculates (#354).
+
 ### Changed
 
 - Governance: `release/0.3.0` is the development branch since 2026-12-27,
@@ -68,6 +75,22 @@ Use only the categories an entry needs.
 - Governance: an open prerequisite prevents completing an issue, not
   preparing it. A dependent issue may start before its prerequisite ends;
   the prerequisite starts no later and ends earlier than the issue (#363).
+- Tooling: the hash lock `tools/requirements-quality-ci.txt` also lists the
+  CPython 3.13 wheels for Windows x86_64, and INSTALLATION.md gives the
+  Windows developer setup; `tools/check.py` names the missing tools, stops
+  with a message when Git is missing and runs mypy as `python -m mypy`, which
+  a Windows policy does not block as it can block the `mypy.exe` launcher
+  (#355).
+- Tests: the tool tests start about 740 processes instead of about 2,400:
+  `check_excel_run.py` reads the commit's files with one
+  `git cat-file --batch`, and the VBA check fixtures list their files without
+  a Git repository each (#355).
+
+### Fixed
+
+- Tooling: `check_source.py` reports paths with `/` and in the same order on
+  every platform; the tool tests that need Node.js skip locally without it,
+  and the input-mode test of `check_issues.py` no longer needs it (#355).
 
 ## [0.2.0] - 2026-12-26
 

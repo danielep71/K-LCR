@@ -50,7 +50,7 @@ versions; each gate also writes `<gate>.log`.
 | `tracked-text` | Every tracked text file, read from the Git index rather than the working tree: valid UTF-8, no NUL or CR byte, a final newline and no trailing white space (`check_files.py`). Markdown, Python, YAML, JSON, JavaScript modules (`.mjs`), TOML, CSV, plain text, HTML, CSS, SVG, XML, VBA exports, PowerShell and batch scripts and the Git/editor configuration files are covered; `LICENSE` and the byte-for-byte regulatory source copies in `docs/methodology/sources/` (not its README) are excluded. |
 | `ruff` | Lint of `tools/` and `tests/` with the rules in `pyproject.toml`. |
 | `ruff-complexity-probe` | The complexity ceiling is active: a synthetic complexity-15 function passes and one at 16 is rejected. |
-| `mypy` | `mypy --strict` over `tools/`, its tests included, and `tests/` (the derivation scripts of the test cases); `test_check.py` holds both gates to these two folders and fails on a tracked Python file outside them. |
+| `mypy` | `mypy --strict`, run as `python -m mypy` with the Python of `check.py` (#355), over `tools/`, its tests included, and `tests/` (the derivation scripts of the test cases); `test_check.py` holds both gates to these two folders and fails on a tracked Python file outside them. |
 | `mypy-strict-probe` | Strict mode is active: an annotated function passes and the same function without annotations is rejected. |
 | `actionlint` | Syntax, expressions and shell scripts of every workflow. |
 | `workflow-invariants` | The project rules for every workflow (`.yml` and `.yaml`) and Dependabot (`check_workflows.py`, PyYAML): every `uses:` pinned to a 40-character SHA; every `python-version` of `actions/setup-python` and `node-version` of `actions/setup-node` an exact patch release (`3.13.18`, not `3.13`), the same in every workflow (#234); checkouts with `persist-credentials: false`; workflow-level `permissions` without write access; `timeout-minutes` on every job; write permissions only for `labels-sync.yml`/`reconcile` (issues), `pr-milestones.yml`/`reconcile` (pull-requests), `traffic-history.yml`/`collect` (contents), `traffic-history.yml`/`alert` (issues), `release.yml`/`build` (id-token, attestations) and `release.yml`/`draft` (contents); the `Repository integrity` job matches the required check in `docs/GOVERNANCE.md` and `docs/REPOSITORY_SETTINGS.md`, with no `if` or `strategy`, running on a pull request to any base (no `pull_request` filter) and on pushes to the protected branches only (`push` filtered to exactly the branches the rulesets apply to), with a concurrency that cancels only a superseded pull-request run, so a pushed commit always keeps its result (#231); the label reconcile job keeps its exact condition (not a pull request and the default branch); `pr-milestones.yml` keeps its events (`pull_request`, never `pull_request_target`), a concurrency group per pull request and one for the scans, and exactly two jobs, each with its permissions, condition and single inline script: `reconcile` (pull-requests: write) and `watch` (actions: read, every event but the schedule) (#233); `issue-triage.yml` runs on every `milestone` event type (#233); `traffic-history.yml` keeps its two jobs, the `analytics` environment and opt-in default-branch condition of `collect`, the App key in its two steps and the App token in the fetch step only, which runs no repository code, and an `alert` job with no environment or secret that reads the commit its collection wrote; `release.yml` runs only on a pushed `v*` tag, with workflow-level `permissions: {}`, one never-cancelled concurrency group per tag, and exactly the jobs `check`, `build` and `draft`, in that order, each with its exact permissions and no `if`, `environment` or `continue-on-error`; no step publishes or edits a release, uploads to one, pushes or creates a tag, changes the repository or writes through `gh api`; only `draft` runs `gh release`, once, as `create` with `--draft` and `--verify-tag`, uses no action but `actions/download-artifact` and runs no repository code (#137); Dependabot covers GitHub Actions (`/`) and pip (`/tools`) once each, sets no milestone and exactly `P3`, and targets the active release branch that `docs/GOVERNANCE.md` names (#231). Without PyYAML it fails on GitHub Actions and is NOT RUN locally. `test_check_workflows.py` mutates each rule and runs the two milestone scripts against a fake API. |
@@ -238,10 +238,12 @@ and a real attestation. The first release is their first run.
 | --- | --- | --- |
 | Python | 3.13.18 | `actions/setup-python`, the same exact version in every workflow |
 | Node.js | 22.23.5 | `actions/setup-node` |
-| Ruff, mypy, PyYAML, openpyxl, types-openpyxl | 0.17.7, 2.4.1, 6.0.4, 3.1.5, 3.1.5.20261204 | `tools/requirements-quality-ci.txt`, hash-locked for CPython 3.13 on Linux x86_64 |
+| Ruff, mypy, PyYAML, openpyxl, types-openpyxl | 0.17.7, 2.4.1, 6.0.4, 3.1.5, 3.1.5.20261204 | `tools/requirements-quality-ci.txt`, hash-locked for CPython 3.13 on Linux x86_64 and Windows x86_64 |
 | actionlint | 1.7.12 | Release archive verified by SHA-256 in the workflow |
 
-Install the same quality tools locally, on CPython 3.13 and Linux x86_64:
+Install the same quality tools locally, on CPython 3.13 and Linux x86_64 or
+Windows x86_64 ([INSTALLATION.md](../INSTALLATION.md#developer-setup-windows)
+gives the Windows commands):
 
 ```sh
 python -m pip install --only-binary=:all: --require-hashes -r tools/requirements-quality-ci.txt
@@ -318,6 +320,7 @@ Dependabot does not update the actionlint version or checksum in
 `.github/workflows/repository-integrity.yml`. Update it by hand: choose a
 release at least two weeks old and compare its SHA-256 with the release's
 checksums file. Dependabot's pip updates list a hash for every published
-wheel, not only the CPython 3.13 Linux x86_64 wheel this file pins. To keep
-that format, update the Python requirements by hand: download the wheels for
-CPython 3.13 on Linux x86_64 and compare every SHA-256 with PyPI.
+wheel, not only the CPython 3.13 wheels this file pins: for Linux x86_64 and,
+where it differs, for Windows x86_64 (#355). To keep that format, update the
+Python requirements by hand: download the wheels for CPython 3.13 on both
+platforms and compare every SHA-256 with PyPI.

@@ -277,11 +277,15 @@ def audit(issues: Sequence[Issue], states: Mapping[int, str], repository: str,
 
 def catalogue_labels(root: Path) -> set[str]:
     # Use the same schema validator as synchronization; never silently ignore overlays.
-    result = subprocess.run(
-        ["node", str(root / ".github/scripts/labels-sync.mjs"), "--mode", "validate",
-         "--manifest", str(root / ".github/labels.json")],
-        capture_output=True, text=True, check=False,
-    )
+    try:
+        result = subprocess.run(
+            ["node", str(root / ".github/scripts/labels-sync.mjs"), "--mode", "validate",
+             "--manifest", str(root / ".github/labels.json")],
+            capture_output=True, text=True, check=False,
+        )
+    except FileNotFoundError:
+        raise ValueError("Node.js is not installed or not on PATH: it validates "
+                         ".github/labels.json (INSTALLATION.md, Developer setup)") from None
     if result.returncode:
         raise ValueError(result.stderr.strip() or result.stdout.strip())
     data = json.loads((root / ".github" / "labels.json").read_text(encoding="utf-8"))
@@ -338,7 +342,7 @@ def config_findings(root: Path) -> list[str]:
     for name, priority in sorted(FORM_PRIORITIES.items()):
         path = forms / name
         if not path.is_file():
-            problems.append(f"{path.relative_to(root)} is missing")
+            problems.append(f"{path.relative_to(root).as_posix()} is missing")
             continue
         text = path.read_text(encoding="utf-8")
         form_labels = flow_list(text, "labels")

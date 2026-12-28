@@ -11,6 +11,7 @@ recorded in Excel.
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import os
 import subprocess
@@ -94,13 +95,20 @@ def verification() -> str:
     return "\n".join([*lines, "VERIFICATION=PASS; modes=4; deviations=0"]) + "\r\n"
 
 
+@functools.cache
+def head_files() -> tuple[dict[str, tuple[bytes, bool]], str]:
+    """The components at HEAD and the manifest's blob id, read from Git once."""
+    return (components(ROOT, COMMIT),
+            git_blob(git(ROOT, "show", f"{COMMIT}:{check_excel_run.MANIFEST}")))
+
+
 def build(folder: Path) -> None:
     """A complete evidence folder for HEAD, files written in run order."""
     exported = folder / "exported"
     exported.mkdir(parents=True)
-    for name, (data, _) in components(ROOT, COMMIT).items():
+    head, manifest = head_files()
+    for name, (data, _) in head.items():
         (exported / name).write_bytes(data.replace(b"\n", b"\r\n"))
-    manifest = git_blob(git(ROOT, "show", f"{COMMIT}:{check_excel_run.MANIFEST}"))
     write(folder / "candidate.txt", f"commit={COMMIT}\nworktree=clean\nmanifest={manifest}\n")
     for mode, filename in check_excel_run.LOGS.items():
         write(folder / filename, run_log(mode))
@@ -313,6 +321,18 @@ class EvidenceTests(unittest.TestCase):
         self.assert_fails(lambda folder: edit(folder / "host.txt", "compile=PASS",
                                               "compile=PASS\nnote=C:\\Users\\someone\\book.xlsm"),
                           "host.txt: holds a file path")
+
+
+class ShowTests(unittest.TestCase):
+    def test_one_process_reads_what_git_show_reads(self) -> None:
+        paths = [check_excel_run.MANIFEST, EXAMPLES, "src/workbook/LCR_Template.xlsx"]
+        self.assertEqual(check_excel_run.show(ROOT, COMMIT, paths),
+                         [git(ROOT, "show", f"{COMMIT}:{path}") for path in paths])
+        self.assertEqual(check_excel_run.show(ROOT, COMMIT, []), [])
+
+    def test_a_missing_path_is_an_error(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "absent.bas' is not a file"):
+            check_excel_run.show(ROOT, COMMIT, [EXAMPLES, "absent.bas"])
 
 
 class SuiteTests(unittest.TestCase):

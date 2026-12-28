@@ -71,9 +71,12 @@ is optional: only the prototype's workbook builder, its smoke test and
 never do, and a run in it
 is not evidence for Excel.
 
+On Linux, from the repository root (on Windows, see
+[On Windows](#developer-setup-windows) below):
+
 1. Create a virtual environment and install the Python quality tools. The
-   hashes cover CPython 3.13 on Linux x86_64, as in CI. Git ignores `.venv/`,
-   so it does not make the working tree dirty:
+   hashes cover CPython 3.13 on Linux x86_64, as in CI, and on Windows
+   x86_64. Git ignores `.venv/`, so it does not make the working tree dirty:
 
    ```sh
    python3 -m venv .venv
@@ -105,6 +108,45 @@ is not evidence for Excel.
    python tools/check.py --ci
    ```
 
+<a id="developer-setup-windows"></a>
+
+### On Windows
+
+The same tools, in Windows PowerShell 5.1 from the repository root (#355).
+Install Git for Windows and Python 3.13 for Windows x86_64 (with the `py`
+launcher) first. Node.js and actionlint are unpacked from their archives into
+`..\klcr-tools`, next to the checkout, with no installer and no
+administrator rights:
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r tools\requirements-quality-ci.txt
+New-Item -ItemType Directory -Force -Path ..\klcr-tools | Out-Null
+Invoke-WebRequest -UseBasicParsing -OutFile ..\klcr-tools\actionlint.zip `
+  -Uri https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_windows_amd64.zip
+if ((Get-FileHash -Algorithm SHA256 ..\klcr-tools\actionlint.zip).Hash -ne
+    '6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9') { throw 'actionlint.zip: SHA-256 mismatch' }
+Expand-Archive -Force -Path ..\klcr-tools\actionlint.zip -DestinationPath ..\klcr-tools\actionlint
+Invoke-WebRequest -UseBasicParsing -OutFile ..\klcr-tools\node.zip -Uri https://nodejs.org/dist/v22.23.5/node-v22.23.5-win-x64.zip
+if ((Get-FileHash -Algorithm SHA256 ..\klcr-tools\node.zip).Hash -ne
+    '4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3') { throw 'node.zip: SHA-256 mismatch' }
+Expand-Archive -Force -Path ..\klcr-tools\node.zip -DestinationPath ..\klcr-tools
+$env:PATH = (Resolve-Path ..\klcr-tools\node-v22.23.5-win-x64).Path + ';' + (Resolve-Path ..\klcr-tools\actionlint).Path + ';' + (Resolve-Path .venv\Scripts).Path + ';' + $env:PATH
+node --version
+.\.venv\Scripts\python.exe tools\check.py --ci
+```
+
+The SHA-256 values are those of the actionlint release's checksums file and
+of the Node.js release's `SHASUMS256.txt`; 22.23.5 is the Node.js version of
+CI. `node --version` must print `v22.23.5`. The `PATH` change lasts for the
+PowerShell session: repeat that line in a new one. `tools\Verify-KLCR-Branch.ps1` uses the checkout's
+`.venv` by itself and puts its folder first on `PATH`; Node.js and actionlint
+must be on `PATH` when it starts. When a tool is missing, `check.py` ends with
+a line naming every missing tool, and the summary of `Verify-KLCR-Branch`
+repeats it. `check.py` runs mypy as `python -m mypy`, never through the
+`mypy.exe` launcher that pip writes in `.venv\Scripts`: a Windows security
+policy can refuse to start that launcher with "Access is denied".
+
 | Mode | Result |
 | --- | --- |
 | *(default)* | Runs every gate; a missing tool is **NOT RUN** and fails the run |
@@ -134,7 +176,16 @@ I ran the shell blocks of *Get the source* and *Developer setup*, extracted verb
 | Without actionlint on `PATH` | With `--ci`: `actionlint: NOT RUN`, overall FAIL, exit code 1; with `--allow-missing` instead (the two options exclude each other), INCOMPLETE and exit code 0 |
 | With an untracked file and `--ci` | "working tree is dirty: --ci requires a clean checkout", FAIL, exit code 1 |
 
-**Not executed:** the developer setup on Windows or macOS. Of the Excel
+**Windows:** on 2026-12-28 I ran the commands of [On Windows](#developer-setup-windows)
+on a Windows desktop with Windows PowerShell 5.1 and Python 3.13.1, at
+`b9e02f67692e77b84a8049fb60dabe1568ea6748`, the head of the pull request of
+#355 before this record: `pip` installed the lock with `--require-hashes`,
+both archive hashes matched, and `python tools/check.py --ci` passed all 22
+gates. The tool tests took 136 to 146 s there, against 364 s on
+`release/0.3.0` before #355 (16 s on Linux); they start a Git process for
+each temporary repository, which costs more on Windows.
+
+**Not executed:** the developer setup on macOS. Of the Excel
 steps below, the unattended run and the synchronization it calls are verified
 on the host of the [host matrix](#host-matrix); the manual routes are not
 executed.
@@ -143,8 +194,9 @@ executed.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `pip` refuses a package with "hashes are required" or finds no matching distribution | The hashes cover CPython 3.13 on Linux x86_64 only. Use Linux, WSL or a Linux container. Installing the same versions without `--require-hashes` works elsewhere, but is not hash-verified: never use it to produce evidence. |
-| A gate reports **NOT RUN** | Its tool is missing or not on `PATH` (Ruff, mypy, Node.js or actionlint). Install it as above. Without PyYAML, `issue-config` and `workflow-invariants` are NOT RUN locally and fail in CI. |
+| `pip` refuses a package with "hashes are required" or finds no matching distribution | The hashes cover CPython 3.13 on Linux x86_64 and Windows x86_64 only. Use one of those, WSL or a Linux container. Installing the same versions without `--require-hashes` works elsewhere, but is not hash-verified: never use it to produce evidence. |
+| A gate reports **NOT RUN** | Its tool is missing or not on `PATH` (Ruff, mypy, Node.js or actionlint): the last lines of `check.py` name it. Install it as above. Without PyYAML, `issue-config` and `workflow-invariants` are NOT RUN locally and fail in CI; the tool tests that need PyYAML or Node.js are skipped locally and fail on GitHub Actions. |
+| `check.py` stops with "git is not installed or not on PATH" | Install Git, or put it on `PATH`: the checks read the commit and the working tree with it. |
 | The run ends **INCOMPLETE** | It ran with `--allow-missing`. Install the missing tools and run again without it: INCOMPLETE is never a pass. |
 | "working tree is dirty" with `--ci` | A file is modified or untracked, such as a downloaded tool archive. Commit, stash or remove it, and keep tools outside the checkout; generated reports belong in the ignored `test-results/`. |
 | `tracked-text` fails on CR, trailing white space or a missing final newline | Fix the file named in the finding. VBA exports are stored with LF and checked out with CRLF by `.gitattributes`: do not change the line-ending settings. |
