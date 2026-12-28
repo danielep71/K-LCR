@@ -9,6 +9,8 @@ holds the regulatory sources and the requirement map.
 | `site.css`, `architecture.svg` | Styles and architecture illustration of the [project website](../WEBSITE.md) |
 | `K-LCR_social_preview.html` | Source of the social preview image |
 | `K-LCR_social_preview.png` | Social preview image, also shown at the top of the README |
+| `LCR-at-a-glance-A1.pdf` | My one-page A1 poster *Liquidity coverage ratio at a glance*, state of play 27 December 2026 |
+| `LCR-at-a-glance.png` | 1200 x 848 px preview of the poster, shown in the README and linked to the PDF |
 
 <a id="social-preview"></a>
 
@@ -48,3 +50,35 @@ Chromium build on Linux; its SHA-256 is
 different browser or font build gives a slightly different image. Then upload
 the PNG in **Settings > General > Social preview**; GitHub has no API for this
 setting.
+
+<a id="lcr-at-a-glance"></a>
+
+## 🗺️ LCR at a glance
+
+`LCR-at-a-glance-A1.pdf` is a one-page A1 landscape poster I made in
+LibreOffice Impress (#354): the formula, the liquidity buffer and its
+haircuts, the outflow and inflow rates, a worked example, the EU and Basel
+differences and what changed in 2025–2026. It summarises the regulation as a
+whole; it is **not** a description of what the prototype calculates, which
+covers only part of it ([PROTOTYPE.md](../PROTOTYPE.md)). Its sources are
+listed at its foot; it is not legal advice. The
+[wiki page](https://github.com/danielep71/K-LCR/wiki/LCR-at-a-Glance) shows it
+panel by panel.
+
+| File | Size | SHA-256 |
+| --- | --- | --- |
+| `LCR-at-a-glance-A1.pdf` | 190,148 bytes, one page, 2384 x 1684 pt | `06d28d7e10ddb16a1470e8e9da03e3ec86ac6eb3880d41c8236b5d24edb47913` |
+| `LCR-at-a-glance.png` | 514,158 bytes, 1200 x 848 px | `ee3c1bfce3463a48dc11f1ca2abe59e0320825fdc0d1b30608d2e30a8ce7ea06` |
+
+- **State of play:** 27 December 2026. Later consultations, adoptions and
+  statistics are not on it.
+- **Metadata:** the PDF holds a title, the creating application and a
+  creation date, and no author, organisation or file path; the PNG has no
+  text chunks.
+- **Fonts:** the PDF embeds subsets of Liberation Sans and Inter, both under
+  the SIL Open Font License 1.1 ([NOTICE.md](../../NOTICE.md)).
+- **When to replace them:** when a consultation the poster lists is
+  finalised, or a rate or cap it shows changes in the texts the
+  [source register](../methodology/SOURCES.md) records. Replace both files
+  together, change the state of play here and in the README, and update
+  their SHA-256 in `.github/binary-allowlist.json`; the wiki copy follows.

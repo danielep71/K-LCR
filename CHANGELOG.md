@@ -60,6 +60,13 @@ Use only the categories an entry needs.
 
 ## [Unreleased]
 
+### Added
+
+- Documentation: the README shows my one-page poster *Liquidity coverage
+  ratio at a glance* (state of play 27 December 2026), linked to the A1 PDF
+  in `docs/assets/`; it summarises the regulation, not what the prototype
+  calculates (#354).
+
 ### Changed
 
 - Governance: `release/0.3.0` is the development branch since 2026-12-27,
