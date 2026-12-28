@@ -1,9 +1,12 @@
 """Valid and invalid fixtures for the VBA static checks (tools/check_vba_*.py).
 
-Each fixture is a throw-away Git repository holding synthetic VBA components,
-written with CRLF as the VBE exports them and staged under this repository's
-.gitattributes. The components are fixtures for the checks only: no LCR
-calculation or regulatory value is implied by them.
+Each fixture is a throw-away folder holding synthetic VBA components, written
+with CRLF as the VBE exports them, with this repository's .gitattributes. The
+checks list the tracked components with ``git ls-files``; a fixture lists the
+files it wrote instead, so that no Git process starts per fixture, which cost
+most of the time of these tests on Windows (#355). MainTest and
+TrackedFilesTest use real Git repositories. The components are fixtures for the
+checks only: no LCR calculation or regulatory value is implied by them.
 """
 
 from __future__ import annotations
@@ -18,10 +21,12 @@ import unittest
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import check_vba_conditionals
 import check_vba_dynamic
 import check_vba_jumps
+import vba_lexer
 from vba_lexer import Finding, logical_units, split_statements, strip_code
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,11 +52,14 @@ def exception(path: str = ADAPTER, procedure: str | None = "Work", construct: st
 
 
 @contextlib.contextmanager
-def repository(files: Mapping[str, str | bytes]) -> Iterator[Path]:
-    """A Git repository holding ``files``: VBA written with CRLF, then staged."""
+def repository(files: Mapping[str, str | bytes], *, git: bool = False) -> Iterator[Path]:
+    """A folder holding ``files``, VBA written with CRLF. With ``git`` it is a Git
+    repository with the files staged; without, the checks' listing of tracked
+    files is replaced by the files written."""
     with tempfile.TemporaryDirectory(prefix="vba-check-") as temporary:
         root = Path(temporary)
-        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        if git:
+            subprocess.run(["git", "init", "-q", "--template=", str(root)], check=True)
         shutil.copyfile(ROOT / ".gitattributes", root / ".gitattributes")
         for relative, content in files.items():
             path = root / relative
@@ -63,9 +71,14 @@ def repository(files: Mapping[str, str | bytes]) -> Iterator[Path]:
             else:
                 data = content.encode("utf-8")
             path.write_bytes(data)
-        subprocess.run(["git", "-C", str(root), "-c", "core.autocrlf=false", "-c",
-                        "core.safecrlf=false", "add", "--all"], check=True)
-        yield root
+        if git:
+            subprocess.run(["git", "-C", str(root), "-c", "core.autocrlf=false", "-c",
+                            "core.safecrlf=false", "add", "--all"], check=True)
+            yield root
+            return
+        listed = sorted([".gitattributes", *files])
+        with mock.patch.object(vba_lexer, "tracked_files", return_value=listed):
+            yield root
 
 
 def run_check(check: Callable[[Path], tuple[list[Finding], *tuple[int, ...]]],
@@ -750,6 +763,22 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual((findings, components, count), ([], 1, 7))
 
 
+class TrackedFilesTest(unittest.TestCase):
+    def test_tracked_files_are_the_staged_paths_sorted_with_slashes(self) -> None:
+        files = {UNIT: module(""), CORE: module("", "LCR_Core_Fixture")}
+        with repository(files, git=True) as root:
+            (root / "src" / "core" / "Untracked.bas").write_bytes(b"Option Explicit\r\n")
+            self.assertEqual(vba_lexer.tracked_files(root), [".gitattributes", CORE, UNIT])
+            self.assertEqual(vba_lexer.tracked_components(root), [CORE, UNIT])
+
+    def test_a_fixture_lists_what_git_would_list(self) -> None:
+        files = {UNIT: module(""), API: module("", "LCR_API_Fixture")}
+        with repository(files, git=True) as root:
+            staged = vba_lexer.tracked_files(root)
+        with repository(files) as root:
+            self.assertEqual(vba_lexer.tracked_files(root), staged)
+
+
 class MainTest(unittest.TestCase):
     def test_every_gate_exits_0_when_valid_and_1_when_invalid(self) -> None:
         valid = {**DYNAMIC_VALID["host-adapter-with-reviewed-exceptions"],
@@ -758,7 +787,7 @@ class MainTest(unittest.TestCase):
             '        GoSub Lost\n        Set D = CreateObject("A.B")\nLost:'))
         mains = (check_vba_conditionals.main, check_vba_jumps.main, check_vba_dynamic.main)
         for files, expected in ((valid, 0), (invalid, 1)):
-            with repository(files) as root:
+            with repository(files, git=True) as root:
                 for main in mains:
                     with self.subTest(main=main.__module__, expected=expected), \
                             contextlib.redirect_stdout(io.StringIO()) as output:

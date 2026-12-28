@@ -254,7 +254,7 @@ class FrozenSectionTest(unittest.TestCase):
             root = Path(temporary)
             (root / "CHANGELOG.md").write_text(tagged, encoding="utf-8", newline="")
             (root / "VERSION").write_text("0.2.0\n", encoding="utf-8")
-            git(root, "init", "-q")
+            git(root, "init", "-q", "--template=")
             git(root, "add", "-A")
             git(root, "commit", "-qm", "Release")
             for tag in tags:
@@ -312,7 +312,7 @@ class FrozenSectionTest(unittest.TestCase):
             f"[0.1.0]: {TAGS}/v0.1.0\n")
         with tempfile.TemporaryDirectory(prefix="changelog-") as temporary:
             root = Path(temporary)
-            git(root, "init", "-q")
+            git(root, "init", "-q", "--template=")
             for text, version in ((first, "0.1.0"), (RELEASED, "0.2.0")):
                 (root / "CHANGELOG.md").write_text(text, encoding="utf-8")
                 (root / "VERSION").write_text(f"{version}\n", encoding="utf-8")
@@ -355,7 +355,7 @@ class FrozenSectionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="changelog-") as temporary:
             origin, clone = Path(temporary) / "origin", Path(temporary) / "clone"
             origin.mkdir()
-            git(origin, "init", "-q")
+            git(origin, "init", "-q", "--template=")
             for text, version in ((UNRELEASED_ONLY, None), (RELEASED, "0.2.0")):
                 (origin / "CHANGELOG.md").write_text(text, encoding="utf-8")
                 if version:

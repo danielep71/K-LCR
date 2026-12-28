@@ -136,6 +136,28 @@ def git(root: Path, *args: str) -> bytes:
     return completed.stdout
 
 
+def show(root: Path, commit: str, paths: Sequence[str]) -> list[bytes]:
+    """The files at ``paths`` in the commit, read by one ``git cat-file --batch``
+    process: a process per file costs most of the time on Windows (#355)."""
+    if not paths:
+        return []
+    request = "".join(f"{commit}:{path}\n" for path in paths).encode("utf-8")
+    completed = subprocess.run(["git", "-C", str(root), "cat-file", "--batch"], input=request,
+                               capture_output=True, check=False)
+    if completed.returncode:
+        raise RuntimeError(completed.stderr.decode("utf-8", errors="replace").strip())
+    output, position, files = completed.stdout, 0, []
+    for path in paths:
+        end = output.index(b"\n", position)
+        header = output[position:end].decode("utf-8", errors="replace").split(" ")
+        if len(header) != 3 or header[1] != "blob":
+            raise RuntimeError(f"path '{path}' is not a file in '{commit}'")
+        size = int(header[2])
+        files.append(output[end + 1:end + 1 + size])
+        position = end + 1 + size + 1
+    return files
+
+
 def git_blob(data: bytes) -> str:
     """The Git blob id of ``data``, as ``git hash-object`` gives it."""
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
@@ -154,11 +176,11 @@ def read_fields(path: Path) -> dict[str, str]:
 def components(root: Path, commit: str) -> dict[str, tuple[bytes, bool]]:
     """The development workbook's components at the commit, by file name: the
     file (LF line ends) and whether it is a document module."""
-    manifest = json.loads(git(root, "show", f"{commit}:{MANIFEST}"))
+    manifest = json.loads(show(root, commit, [MANIFEST])[0])
     listed = [(path, False) for path in manifest["configurations"]["development"]["modules"]]
     listed += [(path, True) for path in manifest["document_modules"]]
-    return {Path(path).name: (git(root, "show", f"{commit}:{path}"), document)
-            for path, document in listed}
+    files = show(root, commit, [path for path, _ in listed])
+    return {Path(path).name: (data, document) for (path, document), data in zip(listed, files)}
 
 
 def code_body(data: bytes) -> bytes:
@@ -197,7 +219,7 @@ def check_candidate(root: Path, commit: str, folder: Path, evidence: Evidence) -
     if worktree and worktree != "clean":
         evidence.findings.append(f"{CANDIDATE}: worktree={worktree}: the workbook was built from a "
                                  "working tree with local changes")
-    manifest = git_blob(git(root, "show", f"{commit}:{MANIFEST}"))
+    manifest = git_blob(show(root, commit, [MANIFEST])[0])
     evidence.hashes[MANIFEST] = manifest
     recorded = evidence.candidate.get("manifest", "")
     if recorded and recorded != manifest:
@@ -262,7 +284,7 @@ def read_suite(source: bytes) -> Suite:
 def failed_error(root: Path, commit: str, evidence: Evidence) -> int:
     """TEST_LCR_Harness.ERR_TEST_FAILED at the commit, as the signed Long VBA reports."""
     try:
-        source = git(root, "show", f"{commit}:{HARNESS}").decode("ascii", errors="replace")
+        source = show(root, commit, [HARNESS])[0].decode("ascii", errors="replace")
     except RuntimeError:
         source = ""
     found = FAILED_CONSTANT.search(source)

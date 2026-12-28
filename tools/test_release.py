@@ -9,6 +9,7 @@ import copy
 import hashlib
 import io
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -348,7 +349,7 @@ class BundleTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name) / "repo"
         self.root.mkdir()
-        self.git("init", "-q")
+        self.git("init", "-q", "--template=")
         (self.root / "README.md").write_text("readme\n", encoding="utf-8")
         (self.root / ".gitattributes").write_text(".github export-ignore\n", encoding="utf-8")
         (self.root / ".github").mkdir()
@@ -383,8 +384,8 @@ class BundleTests(unittest.TestCase):
     def test_content_and_sums(self) -> None:
         folder = self.build("one")
         data = (folder / BUNDLE).read_bytes()
-        listing = subprocess.run(["tar", "-tz"], input=data,
-                                 capture_output=True, check=True).stdout.decode().split()
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as bundle:
+            listing = [member.name + ("/" if member.isdir() else "") for member in bundle]
         self.assertEqual(sorted(listing), ["K-LCR-1.2.0/", "K-LCR-1.2.0/.gitattributes",
                                            "K-LCR-1.2.0/README.md"])
         self.assertEqual((folder / "SHA256SUMS").read_text(encoding="utf-8"),

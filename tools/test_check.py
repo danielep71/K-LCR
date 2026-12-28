@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +15,7 @@ import tomllib
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import check
 
@@ -74,7 +77,7 @@ class MainTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
-        for args in (("init", "-q"), ("config", "user.email", "test@example.invalid"),
+        for args in (("init", "-q", "--template="), ("config", "user.email", "test@example.invalid"),
                      ("config", "user.name", "Test"), ("config", "commit.gpgsign", "false")):
             subprocess.run(["git", "-C", str(self.root), *args], check=True)
         (self.root / ".gitignore").write_text("test-results/\n", encoding="utf-8")
@@ -123,6 +126,29 @@ class MainTests(unittest.TestCase):
         self.assertEqual(tools[MISSING_TOOL], "not installed")
         self.assertEqual(self.main(gates=[two]), 1)
 
+    def test_missing_tools_are_named_at_the_end(self) -> None:
+        absent = check.Gate("absent", MISSING_TOOL, (MISSING_TOOL,))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            check.main(["--root", str(self.root), "--allow-missing"], [absent])
+        self.assertIn(f"not run, tools missing: {MISSING_TOOL} (INSTALLATION.md",
+                      output.getvalue())
+
+    def test_a_missing_git_stops_before_any_gate(self) -> None:
+        which = shutil.which
+        with mock.patch("check.shutil.which",
+                        side_effect=lambda tool: None if tool == "git" else which(tool)), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(check.main(["--root", str(self.root)], [gate("ok", 0)]), 2)
+        self.assertIn("git is not installed or not on PATH", output.getvalue())
+        self.assertFalse((self.root / "test-results" / "ok.log").exists())
+
+    def test_mypy_is_found_and_run_as_a_module_of_this_python(self) -> None:
+        # Not through the mypy.exe launcher, which a Windows policy can refuse (#355).
+        with mock.patch("check.shutil.which", return_value=None):
+            self.assertEqual(check.available("mypy"),
+                             importlib.util.find_spec("mypy") is not None)
+        self.assertEqual(check.MYPY, (sys.executable, "-m", "mypy"))
+
     def test_ci_rejects_a_dirty_tree(self) -> None:
         (self.root / "untracked.txt").write_text("x\n", encoding="utf-8")
         self.assertEqual(self.main("--ci", gates=[gate("ok", 0)]), 1)
@@ -151,7 +177,7 @@ class DefaultGatesTests(unittest.TestCase):
         ruff = next(g for g in check.default_gates() if g.name == "ruff")
         self.assertEqual(list(ruff.command), ["ruff", "check", "--no-cache", *folders])
         mypy = next(g for g in check.default_gates() if g.name == "mypy")
-        self.assertEqual(mypy.command, ("mypy", "--no-incremental"))
+        self.assertEqual(mypy.command, (sys.executable, "-m", "mypy", "--no-incremental"))
         config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(config["tool"]["mypy"]["files"], folders)
         self.assertIs(config["tool"]["mypy"]["strict"], True)
