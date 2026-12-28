@@ -71,9 +71,12 @@ is optional: only the prototype's workbook builder, its smoke test and
 never do, and a run in it
 is not evidence for Excel.
 
+On Linux, from the repository root (on Windows, see
+[On Windows](#developer-setup-windows) below):
+
 1. Create a virtual environment and install the Python quality tools. The
-   hashes cover CPython 3.13 on Linux x86_64, as in CI. Git ignores `.venv/`,
-   so it does not make the working tree dirty:
+   hashes cover CPython 3.13 on Linux x86_64, as in CI, and on Windows
+   x86_64. Git ignores `.venv/`, so it does not make the working tree dirty:
 
    ```sh
    python3 -m venv .venv
@@ -104,6 +107,36 @@ is not evidence for Excel.
    ```sh
    python tools/check.py --ci
    ```
+
+<a id="developer-setup-windows"></a>
+
+### On Windows
+
+The same tools, in Windows PowerShell 5.1 from the repository root (#355).
+Install Git for Windows, Python 3.13 for Windows x86_64 (with the `py`
+launcher) and Node.js 22 for Windows x86_64 from nodejs.org first; then:
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r tools\requirements-quality-ci.txt
+New-Item -ItemType Directory -Force -Path ..\klcr-tools | Out-Null
+Invoke-WebRequest -UseBasicParsing -OutFile ..\klcr-tools\actionlint.zip `
+  -Uri https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_windows_amd64.zip
+if ((Get-FileHash -Algorithm SHA256 ..\klcr-tools\actionlint.zip).Hash -ne
+    '6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9') { throw 'actionlint.zip: SHA-256 mismatch' }
+Expand-Archive -Force -Path ..\klcr-tools\actionlint.zip -DestinationPath ..\klcr-tools\actionlint
+$env:PATH = (Resolve-Path ..\klcr-tools\actionlint).Path + ';' + (Resolve-Path .venv\Scripts).Path + ';' + $env:PATH
+node --version
+.\.venv\Scripts\python.exe tools\check.py --ci
+```
+
+The SHA-256 is the one of the release's checksums file. `node --version`
+must print `v22`. The `PATH` change lasts for the PowerShell session: repeat
+that line in a new one. `tools\Verify-KLCR-Branch.ps1` uses the checkout's
+`.venv` by itself and puts its folder first on `PATH`; Node.js and actionlint
+must be on `PATH` when it starts. When a tool is missing, `check.py` ends with
+a line naming every missing tool, and the summary of `Verify-KLCR-Branch`
+repeats it.
 
 | Mode | Result |
 | --- | --- |
@@ -143,8 +176,9 @@ executed.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `pip` refuses a package with "hashes are required" or finds no matching distribution | The hashes cover CPython 3.13 on Linux x86_64 only. Use Linux, WSL or a Linux container. Installing the same versions without `--require-hashes` works elsewhere, but is not hash-verified: never use it to produce evidence. |
-| A gate reports **NOT RUN** | Its tool is missing or not on `PATH` (Ruff, mypy, Node.js or actionlint). Install it as above. Without PyYAML, `issue-config` and `workflow-invariants` are NOT RUN locally and fail in CI. |
+| `pip` refuses a package with "hashes are required" or finds no matching distribution | The hashes cover CPython 3.13 on Linux x86_64 and Windows x86_64 only. Use one of those, WSL or a Linux container. Installing the same versions without `--require-hashes` works elsewhere, but is not hash-verified: never use it to produce evidence. |
+| A gate reports **NOT RUN** | Its tool is missing or not on `PATH` (Ruff, mypy, Node.js or actionlint): the last lines of `check.py` name it. Install it as above. Without PyYAML, `issue-config` and `workflow-invariants` are NOT RUN locally and fail in CI; the tool tests that need PyYAML or Node.js are skipped locally and fail on GitHub Actions. |
+| `check.py` stops with "git is not installed or not on PATH" | Install Git, or put it on `PATH`: the checks read the commit and the working tree with it. |
 | The run ends **INCOMPLETE** | It ran with `--allow-missing`. Install the missing tools and run again without it: INCOMPLETE is never a pass. |
 | "working tree is dirty" with `--ci` | A file is modified or untracked, such as a downloaded tool archive. Commit, stash or remove it, and keep tools outside the checkout; generated reports belong in the ignored `test-results/`. |
 | `tracked-text` fails on CR, trailing white space or a missing final newline | Fix the file named in the finding. VBA exports are stored with LF and checked out with CRLF by `.gitattributes`: do not change the line-ending settings. |

@@ -227,12 +227,21 @@ def main(argv: Sequence[str] | None = None, gates: Sequence[Gate] | None = None)
     output = (root / args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=True)
     selected = list(default_gates() if gates is None else gates)
+    if shutil.which("git") is None:
+        print("git is not installed or not on PATH: the checks read the commit and the "
+              "working tree with it (INSTALLATION.md, Developer setup)", flush=True)
+        return 2
     sha = git(root, "rev-parse", "HEAD").strip()
     dirty = bool(git(root, "status", "--porcelain", "--untracked-files=normal"))
     results = run_gates(selected, root, output)
     status = overall_status(results, ci=args.ci, dirty=dirty, allow_missing=args.allow_missing)
     if args.ci and dirty:
         print("working tree is dirty: --ci requires a clean checkout", flush=True)
+    missing = sorted({r.detail.removesuffix(" not available") for r in results
+                      if r.status == "not-run"})
+    if missing:
+        print(f"not run, missing from PATH: {', '.join(missing)} (INSTALLATION.md, "
+              "Developer setup)", flush=True)
     report: dict[str, Any] = {
         "schema_version": 1,
         "candidate_sha": sha,

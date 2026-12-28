@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import check_source
 
@@ -40,6 +40,21 @@ class CheckSourceTests(unittest.TestCase):
 
     def test_a_clean_component_has_no_finding(self) -> None:
         self.assertEqual(self.findings("src/core/CORE_Good.bas", GOOD), [])
+
+    def test_findings_name_the_path_with_slashes_on_every_platform(self) -> None:
+        # The report is the same on Windows and Linux (#355).
+        self.assertEqual(check_source.report_path(PureWindowsPath(r"C:\k\src\core\CORE_Good.bas"),
+                                                  PureWindowsPath(r"C:\k")), "src/core/CORE_Good.bas")
+        self.assertEqual(check_source.report_path(PurePosixPath("/k/src/core/CORE_Good.bas"),
+                                                  PurePosixPath("/k")), "src/core/CORE_Good.bas")
+
+    def test_components_are_ordered_by_their_reported_path(self) -> None:
+        # Windows paths compare without case; the reported paths compare with it.
+        for name in ("src/core/a_Lower.bas", "src/core/B_Upper.bas", "src/api/A_Api.bas"):
+            self.tree.write(name, GOOD)
+        self.assertEqual([check_source.report_path(path, self.tree.root)
+                          for path in check_source.components(self.tree.root)],
+                         ["src/api/A_Api.bas", "src/core/B_Upper.bas", "src/core/a_Lower.bas"])
 
     def test_the_repository_source_passes(self) -> None:
         self.assertEqual(check_source.check(), [])

@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ import tomllib
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import check
 
@@ -74,7 +76,7 @@ class MainTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
-        for args in (("init", "-q"), ("config", "user.email", "test@example.invalid"),
+        for args in (("init", "-q", "--template="), ("config", "user.email", "test@example.invalid"),
                      ("config", "user.name", "Test"), ("config", "commit.gpgsign", "false")):
             subprocess.run(["git", "-C", str(self.root), *args], check=True)
         (self.root / ".gitignore").write_text("test-results/\n", encoding="utf-8")
@@ -122,6 +124,22 @@ class MainTests(unittest.TestCase):
         tools: Any = self.report()["tools"]
         self.assertEqual(tools[MISSING_TOOL], "not installed")
         self.assertEqual(self.main(gates=[two]), 1)
+
+    def test_missing_tools_are_named_at_the_end(self) -> None:
+        absent = check.Gate("absent", MISSING_TOOL, (MISSING_TOOL,))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            check.main(["--root", str(self.root), "--allow-missing"], [absent])
+        self.assertIn(f"not run, missing from PATH: {MISSING_TOOL} (INSTALLATION.md",
+                      output.getvalue())
+
+    def test_a_missing_git_stops_before_any_gate(self) -> None:
+        which = shutil.which
+        with mock.patch("check.shutil.which",
+                        side_effect=lambda tool: None if tool == "git" else which(tool)), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(check.main(["--root", str(self.root)], [gate("ok", 0)]), 2)
+        self.assertIn("git is not installed or not on PATH", output.getvalue())
+        self.assertFalse((self.root / "test-results" / "ok.log").exists())
 
     def test_ci_rejects_a_dirty_tree(self) -> None:
         (self.root / "untracked.txt").write_text("x\n", encoding="utf-8")

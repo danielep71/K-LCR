@@ -211,17 +211,26 @@ try {
     }
     $report = Join-Path (Join-Path $worktree "test-results") "repository-integrity.json"
     $status = ""
+    $missing = ""
     if (Test-Path -LiteralPath $report -PathType Leaf) {
-        $status = [string](Get-Content -LiteralPath $report -Raw | ConvertFrom-Json).status
+        $data = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+        $status = [string]$data.status
+        # The gates that did not run name the tool missing from PATH.
+        $notRun = @($data.checks | Where-Object { $_.status -eq "not-run" } |
+            ForEach-Object { ([string]$_.detail) -replace " not available$", "" } | Sort-Object -Unique)
+        if ($notRun.Count -gt 0) {
+            $missing = "; not run, missing from PATH: " + ($notRun -join ", ") +
+                " (INSTALLATION.md, Developer setup)"
+        }
     }
     if ($status -eq "pass" -and $checkCode -eq 0) {
         $checks = "PASS"
     }
     elseif ($status -eq "incomplete") {
-        $checks = "INCOMPLETE: a tool is missing (never a pass)"
+        $checks = "INCOMPLETE (never a pass)$missing"
     }
     else {
-        $checks = "FAIL: exit code $checkCode"
+        $checks = "FAIL: exit code $checkCode$missing"
     }
 
     if (-not $Quick) {

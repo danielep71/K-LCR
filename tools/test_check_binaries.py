@@ -57,7 +57,7 @@ class BinaryCheckTest(unittest.TestCase):
         """Stage files in a new repository with this repository's .gitattributes; check it."""
         with tempfile.TemporaryDirectory(prefix="binaries-") as directory:
             root = Path(directory)
-            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "init", "-q", "--template="], cwd=root, check=True)
             files = {".gitattributes": (ROOT / ".gitattributes").read_bytes(), **files}
             if allowlist is not None:
                 files[".github/binary-allowlist.json"] = json.dumps(allowlist).encode()
@@ -106,7 +106,7 @@ class BinaryCheckTest(unittest.TestCase):
                   "[HKEY_CURRENT_USER\\Software\\Example]\r\n").encode("utf-16")
         with tempfile.TemporaryDirectory(prefix="reg-") as directory:
             root = Path(directory)
-            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "init", "-q", "--template="], cwd=root, check=True)
             shutil.copy(ROOT / ".gitattributes", root / ".gitattributes")
             (root / "tools").mkdir()
             (root / name).write_bytes(export)

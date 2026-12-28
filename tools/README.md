@@ -238,10 +238,12 @@ and a real attestation. The first release is their first run.
 | --- | --- | --- |
 | Python | 3.13.18 | `actions/setup-python`, the same exact version in every workflow |
 | Node.js | 22.23.5 | `actions/setup-node` |
-| Ruff, mypy, PyYAML, openpyxl, types-openpyxl | 0.17.7, 2.4.1, 6.0.4, 3.1.5, 3.1.5.20261204 | `tools/requirements-quality-ci.txt`, hash-locked for CPython 3.13 on Linux x86_64 |
+| Ruff, mypy, PyYAML, openpyxl, types-openpyxl | 0.17.7, 2.4.1, 6.0.4, 3.1.5, 3.1.5.20261204 | `tools/requirements-quality-ci.txt`, hash-locked for CPython 3.13 on Linux x86_64 and Windows x86_64 |
 | actionlint | 1.7.12 | Release archive verified by SHA-256 in the workflow |
 
-Install the same quality tools locally, on CPython 3.13 and Linux x86_64:
+Install the same quality tools locally, on CPython 3.13 and Linux x86_64 or
+Windows x86_64 ([INSTALLATION.md](../INSTALLATION.md#developer-setup-windows)
+gives the Windows commands):
 
 ```sh
 python -m pip install --only-binary=:all: --require-hashes -r tools/requirements-quality-ci.txt
@@ -318,6 +320,7 @@ Dependabot does not update the actionlint version or checksum in
 `.github/workflows/repository-integrity.yml`. Update it by hand: choose a
 release at least two weeks old and compare its SHA-256 with the release's
 checksums file. Dependabot's pip updates list a hash for every published
-wheel, not only the CPython 3.13 Linux x86_64 wheel this file pins. To keep
-that format, update the Python requirements by hand: download the wheels for
-CPython 3.13 on Linux x86_64 and compare every SHA-256 with PyPI.
+wheel, not only the CPython 3.13 wheels this file pins: for Linux x86_64 and,
+where it differs, for Windows x86_64 (#355). To keep that format, update the
+Python requirements by hand: download the wheels for CPython 3.13 on both
+platforms and compare every SHA-256 with PyPI.
