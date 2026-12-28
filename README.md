@@ -23,7 +23,7 @@
 <br>
 
 [Website](https://danielep71.github.io/K-LCR/) · [Wiki](https://github.com/danielep71/K-LCR/wiki) ·
-[Status](#-status) · [What this project is](#-what-this-project-is) ·
+[Status](#-status) · [LCR at a glance](#%EF%B8%8F-lcr-at-a-glance) · [What this project is](#-what-this-project-is) ·
 [Get started](#-get-started) · [Architecture](#%EF%B8%8F-architecture) ·
 [Layout](#-repository-layout) · [Documentation](#%EF%B8%8F-documentation) ·
 [Contributing](CONTRIBUTING.md) · [Limitations](#%EF%B8%8F-limitations)
@@ -60,6 +60,25 @@ calculations or execute Excel. The figures in the image above are the
 prototype's demonstration outputs and its LibreOffice smoke test, with their
 sources in [docs/assets](docs/assets/README.md#-social-preview): none is a
 validated result.
+
+## 🗺️ LCR at a glance
+
+A one-page summary of the Liquidity Coverage Ratio, state of play
+27 December 2026: the formula, the buffer and its haircuts, the outflow and
+inflow rates, a worked example, the EU and Basel differences and what changed
+in 2025–2026. It summarises the regulation, **not** what the prototype
+calculates, which covers only part of it. Click the image for the A1 PDF; the
+[wiki page](https://github.com/danielep71/K-LCR/wiki/LCR-at-a-Glance) walks
+through it panel by panel, and [docs/assets](docs/assets/README.md#lcr-at-a-glance)
+records the files.
+
+<p align="center">
+  <a href="docs/assets/LCR-at-a-glance-A1.pdf">
+    <img width="100%"
+         alt="Liquidity coverage ratio at a glance, state of play 27 December 2026: the ratio, the liquidity buffer, outflows, inflows, a worked example, lessons from 2023, reporting, what changed in 2025-2026, Basel and EU side by side. A summary of the regulation, not of the prototype."
+         src="docs/assets/LCR-at-a-glance.png">
+  </a>
+</p>
 
 ## ✨ What this project is
 

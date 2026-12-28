@@ -5,6 +5,14 @@
       "sha256": "004a9bd8850786436336e80fe6e8061514e746c23feea6a6391c849efe9e1df6",
       "reason": "Social preview image rendered from docs/assets/K-LCR_social_preview.html (#18), restyled with the prototype's demonstration figures (#187); provenance in docs/assets/README.md and NOTICE.md"
     },
+    "docs/assets/LCR-at-a-glance-A1.pdf": {
+      "sha256": "06d28d7e10ddb16a1470e8e9da03e3ec86ac6eb3880d41c8236b5d24edb47913",
+      "reason": "My one-page A1 poster, Liquidity coverage ratio at a glance, state of play 27 December 2026 (#354): a summary of the regulation, not of what the prototype calculates; no author or user metadata; provenance in docs/assets/README.md and NOTICE.md"
+    },
+    "docs/assets/LCR-at-a-glance.png": {
+      "sha256": "ee3c1bfce3463a48dc11f1ca2abe59e0320825fdc0d1b30608d2e30a8ce7ea06",
+      "reason": "1200 x 848 px preview of docs/assets/LCR-at-a-glance-A1.pdf shown in the README (#354); no text chunks; see docs/assets/README.md"
+    },
     "src/workbook/LCR_Template.xlsx": {
       "sha256": "3a26cbd3f3e9beafd1613a1637913d06711ccab932326688599b893c672dce27",
       "reason": "Macro-free template of the prototype workbook (#179): no vbaProject, no sensitivity label, no author or dates; rebuilt by tools/build_template.py (#180), which writes the same bytes on every run and whose test compares every part with this file; see docs/PROTOTYPE.md"
