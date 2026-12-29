@@ -98,8 +98,11 @@ categories. The core owns calculations; the host adapter owns workbook mapping,
 presentation and user interaction. Numeric types follow
 [VBA house style](VBA_HOUSE_STYLE.md). Input schemas are specified in #10 and
 rounding and tolerances in #11 before implementation; the prototype is a
-recorded exception ([DECISIONS.md](DECISIONS.md)). Concrete function
-signatures are fixed with the first API implementation.
+recorded exception ([DECISIONS.md](DECISIONS.md)). The
+[target architecture](ARCHITECTURE.md) (#256) gives the component inventory,
+the data flow, the data representation, the error categories and the layer
+gate; concrete function signatures are fixed with the first API
+implementation.
 
 An independent validation fixture must not obtain its sole expected value from
 the code it tests. Record its source or derivation and distinguish registered,

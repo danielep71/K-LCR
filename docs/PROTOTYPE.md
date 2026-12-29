@@ -180,7 +180,7 @@ The dispositions are:
 | PD-01 | `8bc6c96` | An FX table and conversion, and one LCR per currency plus `TOTAL`: `src/workbook/M_Main.bas:76-80, 523-566, 715-720, 859-901, 936`; `tools/lcr_spec.py:33, 114-115` | A02 (`APPLICABILITY.md:90`); `DATA_CONTRACT.md:54, 78, 211`: amounts arrive converted, and there is one LCR, in the reporting currency | Remove the FX table, the conversion and the per-currency scopes; keep the original currency as data | #259; #256 for the layout |
 | PD-02 | `8bc6c96` | Cap classes 75, 90 and `EXEMPT`: `src/core/CORE_Config.bas:104-106`; `M_Main.bas:381, 958-966`; `src/core/CORE_Engine.bas:157-206`; `lcr_spec.py:39, 110-111`; the demonstration inflow `I007` is `IN_EXEMPT` (`lcr_spec.py:171`) | A06 (`APPLICABILITY.md:94`): only Art. 33(1) applies; the EU limits of `parameter-result-contract.json:31-37` hold `INFLOW-CAP` only | Remove the 90 and `EXEMPT` classes, `InflowCapHigher` and `I007`; one capped inflow class | #259; #279 for the cap |
 | PD-03 | `8bc6c96` | An unwind adjustment typed per holding: `CORE_Config.bas:120`; `M_Main.bas:740-756, 940`; `lcr_spec.py:123, 135` | Art. 17(2) and Annex I para 3: the adjusted amounts follow from unwinding the secured transactions and collateral swaps that mature within 30 days; `assets.csv` has no such field (`DATA_CONTRACT.md:83-91`) | Remove the typed field; derive the unwind from the transactions once PD-04 is decided | #272, after PD-04 |
-| PD-04 | `8bc6c96` | Contract version 1 cannot derive the unwind either: `flows.csv` (`DATA_CONTRACT.md:93-104`) has the cash amount and one `collateral_category`, no collateral market value, no link to `assets.csv`, one field for the two legs of `EU-O-COLL-SWAP` and `EU-I-COLL-SWAP`, and `maturity_date` is required for inflows only | A contract change, which needs my decision | Decide | #256 and #259 for the questions; #275 implements the versioned extension |
+| PD-04 | `8bc6c96` | Contract version 1 cannot derive the unwind either: `flows.csv` (`DATA_CONTRACT.md:93-104`) has the cash amount and one `collateral_category`, no collateral market value, no link to `assets.csv`, one field for the two legs of `EU-O-COLL-SWAP` and `EU-I-COLL-SWAP`, and `maturity_date` is required for inflows only | A contract change, which needs my decision | Decide; decided on 2026-12-29: input contract version 2 ([DECISIONS.md](DECISIONS.md#-decisions-of-v030---architecture-and-regulatory-alignment)) | #256 decided; #275 drafts and implements version 2 |
 | PD-05 | `8bc6c96` | Lines read from sheet ranges (`CORE_Config.bas:113-121`; `M_Main.bas:625-772`); no `profile`, `parameter_set`, `perimeter_type`, `requirements_met`, `maturity_date`, `collateral_category` or `netting_set_id` | The three CSV files of `DATA_CONTRACT.md` (`run.csv`, `assets.csv`, `flows.csv`); A01 needs the perimeter type; REQ-02, REQ-07 and REQ-14 are untestable without these fields | Conform: read the three files through the input contract | #259; #268 for the maturity rules, #269 for `requirements_met` |
 | PD-06 | `8bc6c96` | 13 asset, 33 outflow and 15 inflow categories with their own codes (`lcr_spec.py:48-112`), against 24, 65 and 28 EU categories and 15 exclusions in `categories.json`. Ten are excluded categories: `L2B_ABS_25`, `L2B_ABS_35`, `L2B_RCLF`, `OUT_RET_STABLE_3`, `OUT_SEC_L2B_25`, `OUT_SEC_L2B_35`, `IN_SEC_L2B_25`, `IN_SEC_L2B_35`, `IN_HIGHER_CAP`, `IN_EXEMPT` (`lcr_spec.py:56-57, 61, 64, 77, 79, 102, 104, 110-111`). No category for Art. 12(1)(f) (#148). 40 EU categories with a treatment other than an exclusion have no prototype code | A03, A06 and A08; [categories.json](methodology/categories.json) | Conform: use the codes of `categories.json` as in the [code map](#code-map), and split the codes that cover several EU categories; remove the ten excluded categories | #259; #270, #271 and #273 to #278 add the missing categories |
 | PD-07 | `8bc6c96` | Validation, FX and factor weighting and the status rules sit in the macro module (`M_Main.bas:332-772, 902-971, 1034-1047`), and the weighting is repeated at `1163-1170`; worksheet formulas re-implement Annex I and II (`1095-1101`); layout constants are mixed with domain constants (`CORE_Config.bas:44-143`); regulatory defaults sit on optional arguments (`src/modules/LCR_Formulas.bas:54-56, 126-127`) | Host -> API -> Core (`REPOSITORY_STRUCTURE.md:79-107`); no hidden defaults (`VBA_HOUSE_STYLE.md:32`) | Conform | #256 and #257; #258 for the style |
@@ -189,7 +189,7 @@ The dispositions are:
 | PD-10 | `8bc6c96` | Factors and limits have no source-register ID and no parameter-set identity (`lcr_spec.py:31-112`); five factors are editable (`lcr_spec.py:66-67, 94, 110-111`) | Parameter sets (`PARAMETERS_AND_RESULTS.md:16-64`) | Conform: one versioned parameter set, with a source for each value and no editable regulatory factor | #261; #267 for the sourced values |
 | PD-11 | `8bc6c96` | Figures checked only against `compute()` (`lcr_spec.py:11-13, 195-231`) and the hand cases of `tests/modules/TEST_Engine.bas` | Expected values come from outside the code under test (`VALIDATION_PLAN.md:14-20`) | Conform: register published or independent references | #264; #294 qualifies them |
 | PD-12 | `8bc6c96` | Own diagnostic codes `LCR-P`, `LCR-L`, `LCR-S` and `LCR-R` (`CORE_Config.bas:170-189`) | The codes of `data-contract.json` and `parameter-result-contract.json`; for example `LCR-S002` becomes `CALC-ZERO-NET-OUTFLOWS` and `LCR-S004` becomes `CALC-BELOW-MINIMUM` | Conform | #259 for input codes; #260 for result codes |
-| PD-13 | `8bc6c96` | Adjusted amounts floored at zero with a warning (`M_Main.bas:1015-1024`; `lcr_spec.py:223`); a formula-check tolerance of 0.01 (`CORE_Config.bas:205`; `M_Main.bas:1102-1104`) | No source or decision recorded | Decide | #262 |
+| PD-13 | `8bc6c96` | Adjusted amounts floored at zero with a warning (`M_Main.bas:1015-1024`; `lcr_spec.py:223`); a formula-check tolerance of 0.01 (`CORE_Config.bas:205`; `M_Main.bas:1102-1104`) | No source or decision recorded | Decide; the floor decided on 2026-12-29: a negative adjusted amount is an error ([DECISIONS.md](DECISIONS.md#-decisions-of-v030---architecture-and-regulatory-alignment)) | #272 for the floor; #262 for the tolerance |
 | PD-14 | `8bc6c96` | `Results` has one row per currency and `TOTAL`, with held and adjusted amounts, the ratio, the surplus and a status text (`M_Main.bas:978-1121`, columns at `1056-1083`); no result status, no `illustrative` flag, no lineage and no per-category components | The result of `PARAMETERS_AND_RESULTS.md:66-80`: `status`, `illustrative`, `lineage`, `figures`, `components` and `diagnostics` | Conform | #260; #263 for the status |
 | PD-15 | `8bc6c96` | The entry points `RunLCR`, `ValidateInputs`, `AutomationRun` and `AutomationValidate` (`M_Main.bas:106, 120, 158, 176`) take no profile and no parameter-set version | No generic entry point without profile and version (`VBA_HOUSE_STYLE.md:32`); the public VBA API of B004 | Conform | #257; #261 for the version |
 
@@ -289,8 +289,11 @@ an exclusion, so the contracts cover it (A08) and a v0.4.0 issue implements it:
 
 ### Decisions I need to take
 
-These two rows have no approved position. I list the options; the choice is
-mine and is recorded in the planned issue before anything is implemented.
+These two rows had no approved position. I listed the options; on
+2026-12-29 I took the decisions under #256 that are recorded in
+[DECISIONS.md](DECISIONS.md#-decisions-of-v030---architecture-and-regulatory-alignment).
+The options stay below as the record of what I chose from; the tolerance of
+PD-13 is still open, for #262.
 
 **PD-04, the input for the unwind and for collateral swaps.** The questions
 for #256 and #259:
@@ -312,12 +315,16 @@ for #256 and #259:
    rejects version 1 files; (b) optional columns in version 1, with a finding
    when a secured item lacks them.
 
+*Decided on 2026-12-29:* 1 (a), with a flag for collateral received that sits
+in the stock; 2 (a); 3 (a), which also covers secured lending, an inflow
+that already needs the date; 4 (a).
+
 **PD-13, the zero floor and the check tolerance.**
 
 - *Floor.* Options: (a) keep the floor at zero, recorded as my interpretation
   of Annex I para 3, with a warning diagnostic; (b) reject the run with an
   error diagnostic when an adjusted amount is negative; (c) use the negative
-  amount in the Annex I formula as it is.
+  amount in the Annex I formula as it is. *Decided on 2026-12-29:* (b).
 - *Tolerance.* Options: (a) no tolerance: figures and components are decimal
   strings and reconcile exactly, as the result contract asks; (b) a fixed
   absolute tolerance in the reporting currency, recorded with its reason in
