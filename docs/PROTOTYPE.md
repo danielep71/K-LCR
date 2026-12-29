@@ -150,29 +150,178 @@ record of those runs, not a check that the repository repeats.
 ## Differences from the repository's decisions
 
 The prototype is wider and simpler than the contracts of
-[methodology/](methodology/README.md). I have not reconciled them; each
-difference is a point to settle when the prototype is refined.
+[methodology/](methodology/README.md). I audited it against my decisions A01
+to A09 ([APPLICABILITY.md](methodology/APPLICABILITY.md)), B001 to B007
+([DECISIONS.md](DECISIONS.md)) and the contracts of #10 and #11 (#254). The
+register below is the result: each difference with its evidence, the approved
+position, one disposition and the issue that carries it out. No later issue
+builds on a prototype behaviour that the register marks for removal or
+change.
 
-- **Catalogue against the applicability decisions.** The prototype's catalogue
-  has categories that my decisions exclude from the contracts:
-  securitisations (`L2B_ABS_25`, `L2B_ABS_35`; Art. 13, excluded by A03), the
-  restricted-use committed liquidity facility (`L2B_RCLF`; Art. 12(1)(d) and
-  14, excluded by A03), the 3 % stable retail deposits (`OUT_RET_STABLE_3`;
-  Art. 24(4), excluded by A06 since #172), and the inflows exempt from the cap
-  or under the higher cap (`IN_EXEMPT`, `IN_HIGHER_CAP`; Art. 33(2) to (4),
-  excluded by A06). Their category codes also differ from those of
-  [categories.json](methodology/categories.json).
-- **Inputs.** The prototype reads its lines from worksheets, not from the CSV
-  files of the [input contract](methodology/DATA_CONTRACT.md), and its
-  diagnostic codes are its own.
-- **Parameters.** Its haircuts and rates are in the `Params` sheet and in
-  `tools/lcr_spec.py`, not in a parameter set of
-  [PARAMETERS_AND_RESULTS.md](methodology/PARAMETERS_AND_RESULTS.md), and none
-  carries a source-register ID.
-- **Profiles.** Only the EU profile is implemented; the Basel profile is not.
-- **Sequencing.** It implements formulas before their contracts are resolved,
-  which the follow-on backlog of [DECISIONS.md](DECISIONS.md) otherwise rules
-  out; I made that exception for the prototype on 2026-11-13.
+I read every row at commit `8bc6c96` of `release/0.3.0`. The audited files
+(`src/`, `tests/modules/`, `tools/lcr_spec.py`, `tools/build_template.py`,
+`docs/methodology/`) are the same as at `e6c6ed4`, which #254 was written
+against, and at the tag `v0.2.0` (`743efbe`), so the register also describes
+the prototype of v0.2.0. Line numbers refer to `8bc6c96`. This audit changes no code, contract or
+decision.
+
+The dispositions are:
+
+- **Conform**: change the prototype so that it follows the contract.
+- **Remove**: delete the behaviour; the approved position has no place for it.
+- **Decide**: the contracts do not settle it; I record my decision before the
+  planned issue implements anything. The options are under
+  [Decisions I need to take](#decisions-i-need-to-take).
+
+### Register
+
+| ID | Commit | Prototype (file:line) | Approved position | Disposition | Planned issue |
+| --- | --- | --- | --- | --- | --- |
+| PD-01 | `8bc6c96` | An FX table and conversion, and one LCR per currency plus `TOTAL`: `src/workbook/M_Main.bas:76-80, 523-566, 715-720, 859-901, 936`; `tools/lcr_spec.py:33, 114-115` | A02 (`APPLICABILITY.md:90`); `DATA_CONTRACT.md:54, 78, 211`: amounts arrive converted, and there is one LCR, in the reporting currency | Remove the FX table, the conversion and the per-currency scopes; keep the original currency as data | #259; #256 for the layout |
+| PD-02 | `8bc6c96` | Cap classes 75, 90 and `EXEMPT`: `src/core/CORE_Config.bas:104-106`; `M_Main.bas:381, 958-966`; `src/core/CORE_Engine.bas:157-206`; `lcr_spec.py:39, 110-111`; the demonstration inflow `I007` is `IN_EXEMPT` (`lcr_spec.py:171`) | A06 (`APPLICABILITY.md:94`): only Art. 33(1) applies; the EU limits of `parameter-result-contract.json:31-37` hold `INFLOW-CAP` only | Remove the 90 and `EXEMPT` classes, `InflowCapHigher` and `I007`; one capped inflow class | #259; #279 for the cap |
+| PD-03 | `8bc6c96` | An unwind adjustment typed per holding: `CORE_Config.bas:120`; `M_Main.bas:740-756, 940`; `lcr_spec.py:123, 135` | Art. 17(2) and Annex I para 3: the adjusted amounts follow from unwinding the secured transactions and collateral swaps that mature within 30 days; `assets.csv` has no such field (`DATA_CONTRACT.md:83-91`) | Remove the typed field; derive the unwind from the transactions once PD-04 is decided | #272, after PD-04 |
+| PD-04 | `8bc6c96` | Contract version 1 cannot derive the unwind either: `flows.csv` (`DATA_CONTRACT.md:93-104`) has the cash amount and one `collateral_category`, no collateral market value, no link to `assets.csv`, one field for the two legs of `EU-O-COLL-SWAP` and `EU-I-COLL-SWAP`, and `maturity_date` is required for inflows only | A contract change, which needs my decision | Decide | #256 and #259 for the questions; #275 implements the versioned extension |
+| PD-05 | `8bc6c96` | Lines read from sheet ranges (`CORE_Config.bas:113-121`; `M_Main.bas:625-772`); no `profile`, `parameter_set`, `perimeter_type`, `requirements_met`, `maturity_date`, `collateral_category` or `netting_set_id` | The three CSV files of `DATA_CONTRACT.md` (`run.csv`, `assets.csv`, `flows.csv`); A01 needs the perimeter type; REQ-02, REQ-07 and REQ-14 are untestable without these fields | Conform: read the three files through the input contract | #259; #268 for the maturity rules, #269 for `requirements_met` |
+| PD-06 | `8bc6c96` | 13 asset, 33 outflow and 15 inflow categories with their own codes (`lcr_spec.py:48-112`), against 24, 65 and 28 EU categories and 15 exclusions in `categories.json`. Ten are excluded categories: `L2B_ABS_25`, `L2B_ABS_35`, `L2B_RCLF`, `OUT_RET_STABLE_3`, `OUT_SEC_L2B_25`, `OUT_SEC_L2B_35`, `IN_SEC_L2B_25`, `IN_SEC_L2B_35`, `IN_HIGHER_CAP`, `IN_EXEMPT` (`lcr_spec.py:56-57, 61, 64, 77, 79, 102, 104, 110-111`). No category for Art. 12(1)(f) (#148). 40 EU categories with a treatment other than an exclusion have no prototype code | A03, A06 and A08; [categories.json](methodology/categories.json) | Conform: use the codes of `categories.json` as in the [code map](#code-map), and split the codes that cover several EU categories; remove the ten excluded categories | #259; #270, #271 and #273 to #278 add the missing categories |
+| PD-07 | `8bc6c96` | Validation, FX and factor weighting and the status rules sit in the macro module (`M_Main.bas:332-772, 902-971, 1034-1047`), and the weighting is repeated at `1163-1170`; worksheet formulas re-implement Annex I and II (`1095-1101`); layout constants are mixed with domain constants (`CORE_Config.bas:44-143`); regulatory defaults sit on optional arguments (`src/modules/LCR_Formulas.bas:54-56, 126-127`) | Host -> API -> Core (`REPOSITORY_STRUCTURE.md:79-107`); no hidden defaults (`VBA_HOUSE_STYLE.md:32`) | Conform | #256 and #257; #258 for the style |
+| PD-08 | `8bc6c96` | A ratio with status `PARTIAL` when `WithholdIncomplete` is FALSE (`M_Main.bas:1034-1047`; editable, `lcr_spec.py:40`); a zero net outflow is a warning, `LCR-S002` (`M_Main.bas:1041-1044`) | Any finding rejects the whole run (`DATA_CONTRACT.md:161-162`); a zero net outflow fails it with `CALC-ZERO-NET-OUTFLOWS` (`parameter-result-contract.json:76`; PC-02, `VALIDATION_PLAN.md:31`) | Conform; remove `WithholdIncomplete` | #263 |
+| PD-09 | `8bc6c96` | `LoadParams` and `LoadLines` (`M_Main.bas:240-244`) run before `ClearOutputArea` (`248`): an unexpected error there leaves the earlier outputs. An unexpected error after it (`250-253`) leaves `Results` partly written and the previous run's `Checks`, because the handler (`295-299`) skips `WriteChecks` (`265`). `ValidateInputs` leaves `Results` unchanged (`124`) | Earlier outputs are never left as if current (`PARAMETERS_AND_RESULTS.md:80`) | Conform | #263 |
+| PD-10 | `8bc6c96` | Factors and limits have no source-register ID and no parameter-set identity (`lcr_spec.py:31-112`); five factors are editable (`lcr_spec.py:66-67, 94, 110-111`) | Parameter sets (`PARAMETERS_AND_RESULTS.md:16-64`) | Conform: one versioned parameter set, with a source for each value and no editable regulatory factor | #261; #267 for the sourced values |
+| PD-11 | `8bc6c96` | Figures checked only against `compute()` (`lcr_spec.py:11-13, 195-231`) and the hand cases of `tests/modules/TEST_Engine.bas` | Expected values come from outside the code under test (`VALIDATION_PLAN.md:14-20`) | Conform: register published or independent references | #264; #294 qualifies them |
+| PD-12 | `8bc6c96` | Own diagnostic codes `LCR-P`, `LCR-L`, `LCR-S` and `LCR-R` (`CORE_Config.bas:170-189`) | The codes of `data-contract.json` and `parameter-result-contract.json`; for example `LCR-S002` becomes `CALC-ZERO-NET-OUTFLOWS` and `LCR-S004` becomes `CALC-BELOW-MINIMUM` | Conform | #259 for input codes; #260 for result codes |
+| PD-13 | `8bc6c96` | Adjusted amounts floored at zero with a warning (`M_Main.bas:1015-1024`; `lcr_spec.py:223`); a formula-check tolerance of 0.01 (`CORE_Config.bas:205`; `M_Main.bas:1102-1104`) | No source or decision recorded | Decide | #262 |
+| PD-14 | `8bc6c96` | `Results` has one row per currency and `TOTAL`, with held and adjusted amounts, the ratio, the surplus and a status text (`M_Main.bas:978-1121`, columns at `1056-1083`); no result status, no `illustrative` flag, no lineage and no per-category components | The result of `PARAMETERS_AND_RESULTS.md:66-80`: `status`, `illustrative`, `lineage`, `figures`, `components` and `diagnostics` | Conform | #260; #263 for the status |
+| PD-15 | `8bc6c96` | The entry points `RunLCR`, `ValidateInputs`, `AutomationRun` and `AutomationValidate` (`M_Main.bas:106, 120, 158, 176`) take no profile and no parameter-set version | No generic entry point without profile and version (`VBA_HOUSE_STYLE.md:32`); the public VBA API of B004 | Conform | #257; #261 for the version |
+
+PD-14 and PD-15 are new; I found them during the audit. The rest were listed
+in #254 and I confirmed each of them at `8bc6c96`. The formulas of Annex I
+para 4 and Annex II in `lcr_spec.py:178-192`, in `CORE_Engine.bas:52-206` and
+in the worksheet check (`M_Main.bas:1095-1101`) match
+the stored text of `SRC-02`, so they are not in the register. Whether the
+factors are right is PD-10 and PD-11.
+
+Not in the register, because they contradict nothing:
+
+- **Profiles.** Only the EU profile is implemented. The Basel profile is
+  later work (B001; v0.7.0).
+- **Sequencing.** The prototype implements formulas before their contracts are
+  resolved, which the follow-on backlog of [DECISIONS.md](DECISIONS.md)
+  otherwise rules out; I made that exception for the prototype on 2026-11-13.
+
+### Code map
+
+Each of the 61 prototype categories, with the EU code or codes of
+[categories.json](methodology/categories.json) it becomes, or the exclusion and
+decision that remove it. The map is by locator and description; the factors
+are PD-10. Where one prototype code covers several EU categories, the input
+has to say which one applies.
+
+| Prototype code | Its reference | EU code or exclusion | Note |
+| --- | --- | --- | --- |
+| `L1_CASH` | Art. 10(1)(a) | `EU-A-L1-COINS-BANKNOTES` |  |
+| `L1_CB_RESERVES` | Art. 10(1)(b) | `EU-A-L1-CB-RESERVES`, `EU-A-L1-CB-TC-LOWERCQS-RES` | Split by the central bank's credit quality step |
+| `L1_SOV` | Art. 10(1)(c)-(e), (g) | `EU-A-L1-CB-ECB-MS`, `EU-A-L1-CB-TC-TOPCQS`, `EU-A-L1-CG-MS`, `EU-A-L1-CG-TC-TOPCQS`, `EU-A-L1-RGLA-MS`, `EU-A-L1-RGLA-TC`, `EU-A-L1-PSE`, `EU-A-L1-CGCB-TC-LOWERCQS`, `EU-A-L1-PUBLIC-CI`, `EU-A-L1-PROMO-LENDER`, `EU-A-L1-MDB-IO` | Split by issuer or guarantor |
+| `L1_EHQCB` | Art. 10(1)(f), 10(2) | `EU-A-L1-EHQ-COVERED-BOND` |  |
+| `L2A_SOV` | Art. 11(1)(a)-(b) | `EU-A-L2A-RGLA-PSE-MS`, `EU-A-L2A-SOV-PSE-TC` | Split by Member State or third country |
+| `L2A_CB` | Art. 11(1)(c)-(d) | `EU-A-L2A-HQ-COVERED-BOND`, `EU-A-L2A-TC-COVERED-BOND` | Split by issuer's country |
+| `L2A_CORP` | Art. 11(1)(e) | `EU-A-L2A-CORP-DEBT` |  |
+| `L2B_ABS_25` | Art. 13(2)(g)(i), (ii), (iv); 13(14) | Excluded: `EU-A-L2B-SECURITISATION` (A03, Art. 12(1)(a); Art. 13) | A03: removed |
+| `L2B_ABS_35` | Art. 13(2)(g)(iii), (v); 13(14) | Excluded: `EU-A-L2B-SECURITISATION` (A03, Art. 12(1)(a); Art. 13) | A03: removed |
+| `L2B_CB` | Art. 12(1)(e) | `EU-A-L2B-COVERED-BOND` |  |
+| `L2B_CORP` | Art. 12(1)(b) | `EU-A-L2B-CORP-DEBT` |  |
+| `L2B_EQUITY` | Art. 12(1)(c) | `EU-A-L2B-SHARES` |  |
+| `L2B_RCLF` | Art. 12(1)(d), 14 | Excluded: `EU-A-RCLF` (A03, Art. 12(1)(d); Art. 14) | A03: removed |
+| `OUT_RET_STABLE` | Art. 24(1) | `EU-O-RETAIL-STABLE` |  |
+| `OUT_RET_STABLE_3` | Art. 24(4) | Excluded: `EU-O-RETAIL-STABLE-DGS-REDUCED` (A06, Art. 24(4)) | A06 (#172): removed |
+| `OUT_RET_OTHER` | Art. 25(1) | `EU-O-RETAIL-OTHER` |  |
+| `OUT_RET_HIGH1` | Art. 25(3)(a) | `EU-O-RETAIL-HIGHER-RISK-BAND-A` | Its rate is editable in the prototype (PD-10) |
+| `OUT_RET_HIGH2` | Art. 25(3)(b) | `EU-O-RETAIL-HIGHER-RISK-BAND-B` | Its rate is editable in the prototype (PD-10) |
+| `OUT_OPER_DGS` | Art. 27(2) | `EU-O-OPDEP-SERVICES-DGS` |  |
+| `OUT_OPER` | Art. 27(1) | `EU-O-OPDEP-SERVICES`, `EU-O-OPDEP-IPS-COOP`, `EU-O-OPDEP-OTHER-RELATIONSHIP`, `EU-O-OPDEP-NETWORK-CLEARING` | Split by the points of Art. 27(1) |
+| `OUT_NONOP_DGS` | Art. 28(1) | `EU-O-NONOP-DEP-NFC-DGS` |  |
+| `OUT_NONOP` | Art. 28(1) | `EU-O-NONOP-DEP-NFC` |  |
+| `OUT_FIN` | Art. 31a(1) | `EU-O-OTHER-LIABILITIES` | By its locator, Art. 31a(1); same code as `OUT_OTHER` |
+| `OUT_OWN_DEBT` | Art. 28(6) | `EU-O-OWN-DEBT-SECURITIES` |  |
+| `OUT_SEC_L1` | Art. 28(3)(a) | `EU-O-SFT-COLL-L1-EXCL-EHQCB` |  |
+| `OUT_SEC_EHQCB` | Art. 28(3)(b) | `EU-O-SFT-COLL-L1-EHQCB` |  |
+| `OUT_SEC_L2A` | Art. 28(3)(c) | `EU-O-SFT-COLL-L2A` |  |
+| `OUT_SEC_L2B_25` | Art. 28(3)(d) | Excluded: `EU-O-SFT-COLL-L2B-SEC-A` (A03, Art. 28(3)(d)) | A03: collateral of Art. 13, removed |
+| `OUT_SEC_L2B_30` | Art. 28(3)(e) | `EU-O-SFT-COLL-L2B-COVERED-BOND` |  |
+| `OUT_SEC_L2B_35` | Art. 28(3)(f) | Excluded: `EU-O-SFT-COLL-L2B-SEC-B` (A03, Art. 28(3)(f)) | A03: collateral of Art. 13, removed |
+| `OUT_SEC_L2B_50` | Art. 28(3)(g) | `EU-O-SFT-COLL-L2B-OTHER` |  |
+| `OUT_SEC_OTHER` | Art. 28(3)(i) | `EU-O-SFT-COLL-NON-LIQUID` |  |
+| `OUT_COLL_NONL1` | Art. 30(1) | `EU-O-DERIV-COLL-POSTED-NONL1` |  |
+| `OUT_DOWNGRADE` | Art. 30(2) | `EU-O-DOWNGRADE-TRIGGER` |  |
+| `OUT_HLBA` | Art. 30(3) | `EU-O-DERIV-MKT-VALUATION` |  |
+| `OUT_DER_NET` | Art. 30(4) | `EU-O-DERIV-NET-OUTFLOW` |  |
+| `OUT_SHORT` | Art. 30(5) | `EU-O-SHORT-UNSECURED-BORROW`, `EU-O-SHORT-SECURED-SFT` | Split by how the short is covered |
+| `OUT_EXCESS_COLL` | Art. 30(6) | `EU-O-EXCESS-COLL-CALLABLE`, `EU-O-COLL-DUE-TO-POST`, `EU-O-COLL-SUBSTITUTION` | Split by the points of Art. 30(6) |
+| `OUT_FAC_RET` | Art. 31(3) | `EU-O-FAC-RETAIL` |  |
+| `OUT_FAC_NFC_CR` | Art. 31(4) | `EU-O-FAC-CREDIT-NONFIN` |  |
+| `OUT_FAC_NFC_LIQ` | Art. 31(5) | `EU-O-FAC-LIQ-NONFIN` |  |
+| `OUT_FAC_CI` | Art. 31(8)(a) | `EU-O-FAC-CI-REGULATED-FI` | Same code as `OUT_FAC_OFI_CR` |
+| `OUT_FAC_OFI_CR` | Art. 31(8)(a) | `EU-O-FAC-CI-REGULATED-FI` | Same code as `OUT_FAC_CI` |
+| `OUT_FAC_OTHER` | Art. 31(8)(b)-(c) | `EU-O-FAC-SSPE-OTHER`, `EU-O-FAC-FIN-OTHER` | Split by Art. 31(8)(b) and (c) |
+| `OUT_TRADE_FIN` | Art. 23 | `EU-O-ADD-TRADE-FINANCE-OBS` | Its rate is editable in the prototype (PD-10) |
+| `OUT_OTHER` | Art. 31a(1) | `EU-O-OTHER-LIABILITIES` |  |
+| `IN_NFC` | Art. 32(3)(a) | `EU-I-NONFIN-CUST` |  |
+| `IN_FIN` | Art. 32(2)(a) | `EU-I-CB-FIN-CUST` |  |
+| `IN_SEC_L1` | Art. 32(3)(b)(i) | `EU-I-SFT-COLL-L1-EXCL-EHQCB` |  |
+| `IN_SEC_EHQCB` | Art. 32(3)(b)(ii) | `EU-I-SFT-COLL-L1-EHQCB` |  |
+| `IN_SEC_L2A` | Art. 32(3)(b)(iii) | `EU-I-SFT-COLL-L2A` |  |
+| `IN_SEC_L2B_25` | Art. 32(3)(b)(iv) | Excluded: `EU-I-SFT-COLL-L2B-SEC-A` (A03, Art. 32(3)(b)(iv)) | A03: collateral of Art. 13, removed |
+| `IN_SEC_L2B_30` | Art. 32(3)(b)(v) | `EU-I-SFT-COLL-L2B-COVERED-BOND` |  |
+| `IN_SEC_L2B_35` | Art. 32(3)(b)(vi) | Excluded: `EU-I-SFT-COLL-L2B-SEC-B` (A03, Art. 32(3)(b)(vi)) | A03: collateral of Art. 13, removed |
+| `IN_SEC_L2B_50` | Art. 32(3)(b)(vii) | `EU-I-SFT-COLL-L2B-OTHER` |  |
+| `IN_SEC_OTHER` | Art. 32(3)(b)(ix) | `EU-I-SFT-COLL-NON-LIQUID` |  |
+| `IN_MARGIN` | Art. 32(3)(c) | `EU-I-MARGIN-LOAN-NON-LIQUID` |  |
+| `IN_OPER` | Art. 32(3)(d) | `EU-I-OPDEP-SYMMETRIC`, `EU-I-OPDEP-FALLBACK` | The prototype's 5 % is the fallback rate |
+| `IN_DER_NET` | Art. 32(5) | `EU-I-DERIV-NET-INFLOW` |  |
+| `IN_HIGHER_CAP` | Art. 33(4) | Excluded, no code | A06: Art. 33(4) has no input representation, so `categories.json` has no code for it; removed |
+| `IN_EXEMPT` | Art. 33(2)-(3) | Excluded, no code | A06: Art. 33(2) and (3) have no input representation, so `categories.json` has no code for it; removed |
+
+These 40 EU categories have no prototype code. Each has a treatment other than
+an exclusion, so the contracts cover it (A08) and a v0.4.0 issue implements it:
+
+- Assets (1): `EU-A-L2B-NON-INTEREST-BEARING`.
+- Outflows (29): `EU-O-ADD-OFF-BS-CONTINGENT`, `EU-O-ADD-UNDRAWN-WHOLESALE-LOAN`, `EU-O-ADD-MORTGAGE-UNDRAWN`, `EU-O-ADD-CREDIT-CARDS`, `EU-O-ADD-OVERDRAFTS`, `EU-O-ADD-PLANNED-LOAN-RENEWAL`, `EU-O-ADD-DERIV-PAYABLES-OTHER`, `EU-O-ADD-OTHER-PRODUCTS`, `EU-O-RETAIL-CANCELLED-PAYOUT`, `EU-O-RETAIL-TC-HIGHER`, `EU-O-CENTRAL-INST-LIQ-DEP`, `EU-O-CORRESP-PRIME-BROKER-DEP`, `EU-O-OPERATING-EXPENSES`, `EU-O-SFT-DOMESTIC-CB`, `EU-O-SFT-ELIGIBLE-CPTY`, `EU-O-COLL-SWAP`, `EU-O-COLL-SWAP-DOMESTIC-CB`, `EU-O-COLL-SWAP-ELIGIBLE-CPTY`, `EU-O-UNSECURED-ASSET-BORROW`, `EU-O-DERIV-COLL-POSTED-EHQCB`, `EU-O-OWN-STRUCT-FIN-MATURING`, `EU-O-ABCP-CONDUIT-SIV`, `EU-O-PB-INTERNAL-MATCH`, `EU-O-FAC-LIQ-PIC`, `EU-O-FAC-LIQ-SSPE-NONSEC`, `EU-O-FAC-CENTRAL-INST-MEMBER`, `EU-O-FAC-PROMO-LENDER`, `EU-O-FAC-PROMO-PASS-THROUGH`, `EU-O-NONFIN-FUNDING-COMMIT-EXCESS`.
+- Inflows (10): `EU-I-TRADE-FINANCE`, `EU-I-SECURITIES-MATURING`, `EU-I-MAJOR-INDEX-EQUITY`, `EU-I-OTHER-CONTRACTUAL`, `EU-I-PROMO-INTERMEDIARY`, `EU-I-COLL-SWAP`, `EU-I-OWN-OR-SSPE-SECURITIES`, `EU-I-OPEN-MATURITY-LOANS`, `EU-I-PROMO-PASS-THROUGH-FAC`, `EU-I-SEGREGATED-RELEASE`.
+
+### Decisions I need to take
+
+These two rows have no approved position. I list the options; the choice is
+mine and is recorded in the planned issue before anything is implemented.
+
+**PD-04, the input for the unwind and for collateral swaps.** The questions
+for #256 and #259:
+
+1. *How does an input give what the unwind returns?* Annex I para 3 needs,
+   for each secured transaction and collateral swap maturing within 30 days,
+   the liquid asset given or received and its value after haircut. Options:
+   (a) a `collateral_market_value` column in `flows.csv`; (b) a link from the
+   flow to the holding in `assets.csv` that serves as its collateral; (c) a
+   separate file of transactions.
+2. *How does a collateral swap give its two legs?* Options: (a) two collateral
+   fields on one row, the asset lent and the asset borrowed; (b) two rows that
+   share a transaction identifier.
+3. *Which outflows need a maturity date?* The unwind covers only transactions
+   maturing within 30 days, but `maturity_date` is required for inflows only.
+   Options: (a) require it for secured funding and collateral swaps; (b)
+   require it for every outflow that has a contractual maturity.
+4. *How is the change versioned?* Options: (a) input contract version 2, which
+   rejects version 1 files; (b) optional columns in version 1, with a finding
+   when a secured item lacks them.
+
+**PD-13, the zero floor and the check tolerance.**
+
+- *Floor.* Options: (a) keep the floor at zero, recorded as my interpretation
+  of Annex I para 3, with a warning diagnostic; (b) reject the run with an
+  error diagnostic when an adjusted amount is negative; (c) use the negative
+  amount in the Annex I formula as it is.
+- *Tolerance.* Options: (a) no tolerance: figures and components are decimal
+  strings and reconcile exactly, as the result contract asks; (b) a fixed
+  absolute tolerance in the reporting currency, recorded with its reason in
+  the precision policy; (c) a relative tolerance, recorded the same way.
 
 ## Limitations stated by the prototype
 

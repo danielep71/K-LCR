@@ -66,6 +66,14 @@ Use only the categories an entry needs.
   ratio at a glance* (state of play 27 December 2026), linked to the A1 PDF
   in `docs/assets/`; it summarises the regulation, not what the prototype
   calculates (#354).
+- Documentation: `docs/PROTOTYPE.md` holds my audit of the prototype against
+  decisions A01 to A09 and B001 to B007 and the contracts: a register of 15
+  differences (PD-01 to PD-15), each with its evidence, the approved position,
+  a disposition and the issue that carries it out; a map of the 61 prototype
+  categories to the codes of `categories.json` or to the exclusions that
+  remove them; and the options for the two points I still have to decide, the
+  input for the unwind (PD-04) and the zero floor and check tolerance (PD-13).
+  It is a static reading: no code, contract or decision changed (#254).
 
 ### Changed
 
