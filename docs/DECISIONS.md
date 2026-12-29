@@ -64,6 +64,23 @@ listed in [PROTOTYPE.md](PROTOTYPE.md#differences-from-the-repositorys-decisions
 Do not silently turn an unresolved item into a default. Record my decision
 or the source-based resolution in its tracking issue and update the relevant document.
 
+## 📋 Decisions of v0.3.0 - Architecture and regulatory alignment
+
+I took these decisions on 2026-12-29 under #256, which put to me the
+points of the [prototype register](PROTOTYPE.md#register) that the contracts
+did not settle, and the choices of the
+[target architecture](ARCHITECTURE.md). They implement nothing by
+themselves; the issue named in each row carries it out.
+
+| ID | Decision | Consequence | Carried out by |
+| --- | --- | --- | --- |
+| PD-02 | The net liquidity outflow is calculated in the form that A06 leaves: total outflows less the lesser of total inflows and the inflow cap of `SRC-02` Art. 33(1) times total outflows. It is Annex II with the fully exempt inflows and the inflows under the higher cap at zero, and it gives the same figure. | No code for the exempt inflows or the higher cap; the procedure's reference states the derivation from Annex II. | #257, #279 |
+| PD-04 | The input carries the unwind of Art. 17(2) and Annex I para 3 in `flows.csv`, through input contract version 2, which rejects files of version 1: the collateral's market value and a flag saying whether collateral received sits in the stock of liquid assets; a collateral swap is one row with both legs, the collateral given and the collateral received, each with its category and value; `maturity_date` becomes required for secured funding, secured lending and collateral swaps. | No link between files and no separate transaction file. The columns, their names and their findings are drafted in #275; #259 implements version 1. | #275, #272 |
+| PD-13 | A negative adjusted amount after the unwind is not floored at zero: it stops the calculation with an error diagnostic. | The floor of the prototype is removed; the diagnostic code comes with result version 2. The check tolerance of the prototype stays with the numerical policy. | #272, #260; #262 for the tolerance |
+| Files | UTF-8 decoding and SHA-256 are written in plain VBA, in the API, and checked against the FIPS 180-4 test vectors. | No COM object, no `Declare` and no entry in `tools/vba-exceptions.json` for them; #259 measures their speed on files at the contract's limits. | #259 |
+| Parameters | A parameter set enters the workbook as a VBA module generated from its JSON file, with the file's SHA-256 embedded and a gate that the module equals what its JSON generates. | No JSON reader in VBA; a set cannot change inside the workbook. | #261 |
+| Records | The request and the result are `Type` records of parallel typed arrays, one array per field; keys are checked with a `Collection`. | No class with one object per record; the limits at one million records are in [ARCHITECTURE.md](ARCHITECTURE.md#limits-at-1000000-records). | #257, #259 |
+
 ## 🗺️ Follow-on backlog after repository setup
 
 These are planning entries, not implemented features or scheduled promises.

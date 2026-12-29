@@ -74,6 +74,19 @@ Use only the categories an entry needs.
   remove them; and the options for the two points I still have to decide, the
   input for the unwind (PD-04) and the zero floor and check tolerance (PD-13).
   It is a static reading: no code, contract or decision changed (#254).
+- Documentation: `docs/ARCHITECTURE.md` gives the target of the v0.3.0
+  refactoring: the core, API and Excel host components with their duties and
+  dependencies, the public entry points, which take profile, parameter set,
+  register version and reporting date with no default, the data flow of a run,
+  the data representation and its limits at one million records, the error
+  categories, the layer gate that #257 implements, the workbook sheets of
+  v0.3.0, and where each procedure of the prototype goes or why it is
+  removed. `docs/DECISIONS.md` records my decisions of 2026-12-29: the net
+  liquidity outflow in the form that A06 leaves (PD-02), input contract
+  version 2 for the unwind (PD-04, implemented by #275), a negative adjusted
+  amount as an error instead of a floor at zero (PD-13), UTF-8 and SHA-256 in
+  plain VBA, parameter sets as generated modules, and records as typed arrays.
+  No code or contract changed yet (#256).
 
 ### Changed
 
