@@ -25,6 +25,7 @@
         "src/api/LCR_API_Utf8.bas",
         "src/core/CORE_Config.bas",
         "src/core/CORE_Engine.bas",
+        "src/host/excel/LCR_Excel_Files.bas",
         "src/modules/LCR_Formulas.bas",
         "src/workbook/M_Main.bas"
       ]
@@ -40,9 +41,11 @@
         "src/api/LCR_API_Utf8.bas",
         "src/core/CORE_Config.bas",
         "src/core/CORE_Engine.bas",
+        "src/host/excel/LCR_Excel_Files.bas",
         "src/modules/LCR_Formulas.bas",
         "src/workbook/M_Main.bas",
         "tests/host/TEST_LCR_Excel_Evidence.bas",
+        "tests/host/TEST_LCR_Host_Contract.bas",
         "tests/modules/TEST_Engine.bas",
         "tests/unit/TEST_LCR_API_Contract.bas",
         "tests/unit/TEST_LCR_API_Csv.bas",

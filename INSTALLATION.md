@@ -346,14 +346,20 @@ hand:
 - in its own Excel instance, with macros enabled for that instance only, it
   compiles the VBA project with the VBE's **Debug > Compile** command and
   runs `SaveHarnessEvidence`;
+- it writes the large run folder `test-results\excel-run-large` with
+  `check_excel_run.py --write-large` and runs `SaveInputEvidence` (step 4b),
+  then reads the peak working set of the Excel process;
 - it writes `host.txt` from what it observed: the Windows build from the
-  registry, the project's references and the compile result;
-- it closes Excel without saving and runs `check_excel_run.py`.
+  registry, the project's references, the compile result and the peak
+  working set;
+- it closes Excel without saving, removes the large run folder and runs
+  `check_excel_run.py`.
 
 `-AllowVbomAccess` turns on *Trust access to the VBA project object model*
 for the run and restores the previous value afterwards, also on failure;
 without it the setting must already be on, and a policy value wins over
-both. Each Excel step has a limit (`-TimeoutSeconds`, default 600): a dialog
+both. Each Excel step has a limit (`-TimeoutSeconds`, default 600; the
+input step `-InputTimeoutSeconds`, default 7200): a dialog
 that would block the run, such as a compile error, ends that step with a
 recorded failure, and Excel is stopped. The report is saved as
 `test-results\excel-run-report.txt`, and the launcher opens it. The exit code
@@ -430,6 +436,30 @@ with PowerShell 7 on 2026-12-27 (#252).
    (`ERR_TEST_FAILED`) for the three deliberate modes; the run ends with
    `EVIDENCE=saved; files=7; cleanup=PASS`. The errors are printed, not
    raised, so that every file is written.
+
+   **4b. Run the input evidence.** Write the large run folder, outside the
+   evidence folder:
+
+   ```sh
+   python tools/check_excel_run.py --write-large test-results/excel-run-large
+   ```
+
+   It copies `run.csv` and `assets.csv` of `tests/contract/eu-valid` and
+   writes a `flows.csv` of 1,000,000 records, about 62 MB. Then type in the
+   Immediate window, with full paths and no trailing backslash:
+
+   ```text
+   TEST_LCR_Excel_Evidence.SaveInputEvidence "C:\path\to\test-results\excel-run", "C:\path\to\K-LCR\tests\contract", "C:\path\to\test-results\excel-run-large"
+   ```
+
+   It runs the six unit suites of the API and saves `unit-<suite>.log` for
+   each, then reads every folder of `tests\contract` from disk, validates it
+   and saves its findings, totals, digests and fingerprint in `contract.log`,
+   then does the same for the large run folder in `large.log`, with the
+   milliseconds taken to read it (`read_ms`) and to validate it
+   (`validate_ms`). It prints `SAVED=<suite>; error=0` for each suite and
+   ends with `EVIDENCE=saved; files=8`. Delete the large run folder
+   afterwards.
 5. **Write `host.txt`** in the folder:
 
    ```text
@@ -440,7 +470,10 @@ with PowerShell 7 on 2026-12-27 (#252).
 
    `windows` is what `winver` shows. `references` lists the boxes ticked in
    **Tools > References**, separated by `; `. `compile` is `PASS` only if
-   step 3 reported no error; otherwise it is the message.
+   step 3 reported no error; otherwise it is the message. An optional
+   `memory=` line records the peak working set of Excel after step 4b, as
+   **Task Manager > Details** shows it in the *Peak working set* column; the
+   check prints it and requires nothing of it.
 6. **Check** the folder against the commit, with Python 3.12 or later and Git,
    on Windows or from a Linux checkout that holds a copy of the folder:
 
@@ -449,8 +482,11 @@ with PowerShell 7 on 2026-12-27 (#252).
    ```
 
    It must end with `excel-run: PASS`. It prints the commit, the host, how
-   each mode ended and the Git blob id of every component and of the
-   manifest.
+   each mode ended, each unit suite, the findings of each contract folder
+   next to those of `expected.json`, the large run with its times, and the
+   Git blob id of every component and of the manifest. It writes the large
+   run folder again in a temporary folder and validates it with
+   `check_contract.py`, which takes about half a minute.
 7. **Record.** Copy the report into the issue or pull request, and the
    commit, the Excel build and the Windows build into the
    [host matrix](#host-matrix). The logs stay outside Git.
@@ -472,6 +508,9 @@ code. `check_excel_run.py` reads only the folder and the commit:
 | `environment.txt` lacks a field or is not Microsoft Excel, 64-bit Office and VBA7 | The host is unknown or not the supported target |
 | `host-state.txt` reports a state after the runs other than before | Cleanup failed |
 | `host.txt` is missing or lacks a field, the references are not exactly the four standard ones, or `compile` is not `PASS` | The host record is incomplete |
+| A `unit-<suite>.log` is missing, or is not, record for record, a passing run of the commit's suite | A unit suite of the API failed or did not run as written |
+| `contract.log` is missing, or a record differs from what `check_contract.py` gives for the commit's `tests/contract` folders: the findings as `[code, file, record, column]` in order, the totals, the file digests and the fingerprint; or the findings of a folder are not those of `expected.json` | The workbook does not validate as the reference validator does |
+| `large.log` differs in the same way from the large run of the contract's maximum number of records, or `read_ms` or `validate_ms` is not a number of milliseconds | The large run was not validated as required, or its time was not recorded |
 | A file of the run is older than `candidate.txt`, or a file holds a path | It was left by an earlier run, or it records machine details |
 
 | Verdict | Exit | Meaning |

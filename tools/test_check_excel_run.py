@@ -5,7 +5,9 @@ development workbook's components at HEAD as the VBE exports them (CRLF),
 candidate.txt, the four logs, verification.txt, environment.txt,
 host-state.txt and host.txt. The logs are written here from the run outcomes
 of docs/methodology/TEST_HARNESS.md, not derived by the checker and not
-recorded in Excel.
+recorded in Excel. The input evidence is written here too: a passing log of
+each unit suite of the API, and the records of tests/contract/ and of a small
+large run, formatted here from the reports of tools/check_contract.py.
 """
 
 from __future__ import annotations
@@ -14,12 +16,16 @@ import contextlib
 import functools
 import io
 import os
+import re
 import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
+import check_contract
 import check_excel_run
 from check_excel_run import EXAMPLES, components, git, git_blob, read_suite
 
@@ -54,6 +60,7 @@ HOST = ("windows=Windows 11 Pro, version 24H2, OS build 26100.4061\n"
         "references=Visual Basic For Applications; Microsoft Excel 16.0 Object Library; "
         "OLE Automation; Microsoft Office 16.0 Object Library\n"
         "compile=PASS\n")
+LARGE_RECORDS = 25
 
 
 def run_log(mode: str) -> str:
@@ -95,6 +102,59 @@ def verification() -> str:
     return "\n".join([*lines, "VERIFICATION=PASS; modes=4; deviations=0"]) + "\r\n"
 
 
+def unit_log(name: str) -> str:
+    """A passing log of one unit suite, with the cases and assertions its source at HEAD runs."""
+    path = check_excel_run.UNIT_SUITES[name]
+    module = Path(path).stem
+    suite = read_suite(head_files()[0][Path(path).name][0], f"{module}_RunSuite",
+                       re.compile(rf"^\s+({module}_Case\w+)$", re.M))
+    cases, assertions = len(suite.cases), len(suite.assertions)
+    lines = [f"RUN={name}; mode=NORMAL; expected_cases={cases}; expected_assertions={assertions}"]
+    for case in suite.cases:
+        lines.append(f"CASE={case}")
+        lines += [f"ASSERT={item}; status=PASS" for item in suite.assertions if item.startswith(f"{case}/")]
+    lines += [f"CASES={cases}; expected={cases}", f"ASSERTIONS={assertions}; expected={assertions}",
+              "FAILURES=0; errors=0", "CLEANUP=PASS; detail=no change reported", "RECOVERY=NONE",
+              f"RESULT=PASS; suite={name}; operation=PASS; completeness=COMPLETE; cases={cases}; "
+              f"assertions={assertions}; failures=0; cleanup=PASS; recovery=NONE"]
+    return "\n".join(lines) + "\r\n"
+
+
+def folder_records(report: dict[str, Any], name: str, key: str, timing: str = "") -> list[str]:
+    """What TEST_LCR_Host_Contract writes for one validated folder."""
+    sha = {file: (report["files"].get(file) or {}).get("sha256") or "missing"
+           for file in ("run", "assets", "flows")}
+    lines = [f"{key}={name}; status={report['status']}; findings={len(report['findings'])}; "
+             f"fingerprint={report['fingerprint']}; run={sha['run']}; assets={sha['assets']}; "
+             f"flows={sha['flows']}{timing}"]
+    for finding in report["findings"]:
+        lines.append(f"FINDING={name}; code={finding['code']}; file={finding['file']}; "
+                     f"record={finding['record']}; column={finding['column']}")
+    for file in ("assets", "flows", "run"):
+        for item, value in report["reconciliation"].get(file, {}).items():
+            pairs = list(value.items()) if isinstance(value, dict) else [("", value)]
+            lines += [f"TOTAL={name}; file={file}; item={item}; group={group}; value={total}"
+                      for group, total in pairs]
+    return lines
+
+
+@functools.cache
+def contract_log() -> str:
+    cases = sorted(path for path in (ROOT / "tests" / "contract").iterdir() if path.is_dir())
+    lines = [line for case in cases
+             for line in folder_records(check_contract.validate_run(ROOT, case), case.name, "CONTRACT")]
+    return "\n".join([*lines, f"END=CONTRACT; cases={len(cases)}"]) + "\r\n"
+
+
+@functools.cache
+def large_log() -> str:
+    with tempfile.TemporaryDirectory() as scratch:
+        target = Path(scratch) / "large"
+        check_excel_run.write_large(ROOT / "tests" / "contract" / "eu-valid", target, LARGE_RECORDS)
+        report = check_contract.validate_run(ROOT, target)
+    return "\n".join(folder_records(report, "large", "LARGE", "; read_ms=1200; validate_ms=345000")) + "\r\n"
+
+
 @functools.cache
 def head_files() -> tuple[dict[str, tuple[bytes, bool]], str]:
     """The components at HEAD and the manifest's blob id, read from Git once."""
@@ -115,6 +175,10 @@ def build(folder: Path) -> None:
     write(folder / "verification.txt", verification())
     write(folder / "environment.txt", ENVIRONMENT)
     write(folder / "host-state.txt", f"before={STATE}\nafter={STATE}\ncleanup=PASS\r\n")
+    for name, filename in check_excel_run.UNIT_LOGS.items():
+        write(folder / filename, unit_log(name))
+    write(folder / "contract.log", contract_log())
+    write(folder / "large.log", large_log())
     write(folder / "host.txt", HOST)
 
 
@@ -141,7 +205,7 @@ class EvidenceTests(unittest.TestCase):
     def verdict(self, change: Callable[[Path], None] | None = None) -> check_excel_run.Evidence:
         if change is not None:
             change(self.folder)
-        return check_excel_run.check(ROOT, COMMIT, self.folder)
+        return check_excel_run.check(ROOT, COMMIT, self.folder, LARGE_RECORDS)
 
     def assert_fails(self, change: Callable[[Path], None], expected: str) -> None:
         evidence = self.verdict(change)
@@ -156,6 +220,11 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(evidence.modes["NORMAL"], "PASS (RESULT=PASS, as required)")
         self.assertEqual(evidence.modes["CLEANUP_PROBLEM"], "PASS (RESULT=FAIL, as required)")
         self.assertIn(Path(EXAMPLES).name, evidence.hashes)
+        self.assertEqual(list(evidence.units), list(check_excel_run.UNIT_SUITES))
+        self.assertTrue(all(status.startswith("PASS (") for status in evidence.units.values()))
+        self.assertIn("invalid-fields: 12 finding(s), expected 12", evidence.contract)
+        self.assertEqual(evidence.large, f"{LARGE_RECORDS} flow records validated; read 1.2 s, "
+                                         "validated 345.0 s")
 
     def test_no_output_of_a_run_is_not_run(self) -> None:
         for name in (*check_excel_run.RUN_OUTPUTS, "host.txt"):
@@ -317,6 +386,40 @@ class EvidenceTests(unittest.TestCase):
             os.utime(folder / "normal.log", (built - 60, built - 60))
         self.assert_fails(change, "normal.log: older than candidate.txt")
 
+    def test_a_unit_suite_that_fails_or_is_missing_fails(self) -> None:
+        self.assert_fails(lambda folder: edit(folder / "unit-api-csv.log", "; status=PASS",
+                                              "; status=FAIL; expected='a'; actual='b'"), "unit-api-csv.log")
+        evidence = self.verdict(lambda folder: (folder / "unit-api-sha256.log").unlink())
+        self.assertEqual(evidence.units["api-sha256"], "NOT_RUN (no log)")
+        self.assertIn("unit-api-sha256.log: missing", evidence.findings)
+
+    def test_contract_records_that_differ_fail(self) -> None:
+        self.assert_fails(lambda folder: edit(folder / "contract.log", "code=LCR-TYPE", "code=LCR-RANGE"),
+                          "the findings are not those of expected.json")
+        self.assert_fails(lambda folder: edit(folder / "contract.log", "END=CONTRACT; cases=8",
+                                              "END=CONTRACT; cases=7"), "contract.log:")
+        self.assert_fails(lambda folder: (folder / "contract.log").unlink(), "contract.log: missing")
+
+    def test_a_contract_folder_left_out_fails(self) -> None:
+        def change(folder: Path) -> None:
+            kept = [line for line in contract_log().split("\r\n")[0].split("\n")
+                    if "=eu-valid; " not in line]
+            write(folder / "contract.log", "\n".join(kept) + "\r\n")
+        self.assert_fails(change, "contract.log:")
+
+    def test_a_large_run_that_differs_or_has_no_timing_fails(self) -> None:
+        self.assert_fails(lambda folder: edit(folder / "large.log", "status=pass", "status=fail"),
+                          "large.log:1:")
+        self.assert_fails(lambda folder: edit(folder / "large.log", "read_ms=1200", "read_ms=1,2"),
+                          "read_ms='1,2' is not a number of milliseconds")
+        self.assert_fails(lambda folder: edit(folder / "large.log", "value=25", "value=24"), "large.log:")
+
+    def test_the_large_run_has_the_contract_maximum_by_default(self) -> None:
+        with mock.patch.object(check_excel_run, "max_records", return_value=LARGE_RECORDS) as maximum:
+            self.assertEqual(check_excel_run.check(ROOT, COMMIT, self.folder).findings, [])
+        maximum.assert_called_once()
+        self.assertEqual(check_excel_run.max_records(ROOT), 1_000_000)
+
     def test_a_path_in_the_evidence_fails(self) -> None:
         self.assert_fails(lambda folder: edit(folder / "host.txt", "compile=PASS",
                                               "compile=PASS\nnote=C:\\Users\\someone\\book.xlsm"),
@@ -349,6 +452,29 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(suite.literals, {INJECTED: 0.5})
 
 
+class LargeRunTests(unittest.TestCase):
+    def test_the_large_run_is_valid_with_new_flow_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            target = Path(scratch) / "large"
+            check_excel_run.write_large(ROOT / "tests" / "contract" / "eu-valid", target, 23)
+            report = check_contract.validate_run(ROOT, target)
+            rows = (target / "flows.csv").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["reconciliation"]["flows"]["records"], 23)
+        self.assertEqual([row.split(";", 1)[0] for row in rows[1:3]], ["F0000001", "F0000002"])
+        self.assertEqual(rows[-1].split(";", 1)[0], "F0000023")
+
+    def test_the_unit_suites_are_read_with_their_expected_counts(self) -> None:
+        for name, path in check_excel_run.UNIT_SUITES.items():
+            module = Path(path).stem
+            suite = read_suite(head_files()[0][Path(path).name][0], f"{module}_RunSuite",
+                               re.compile(rf"^\s+({module}_Case\w+)$", re.M))
+            with self.subTest(suite=name):
+                self.assertGreater(len(suite.cases), 0)
+                self.assertEqual((len(suite.cases), len(suite.assertions)),
+                                 (suite.expected_cases, suite.expected_assertions))
+
+
 class MainTests(unittest.TestCase):
     def run_main(self, *args: str) -> tuple[int, str]:
         printed = io.StringIO()
@@ -363,14 +489,30 @@ class MainTests(unittest.TestCase):
             self.assertEqual(status, 2)
             self.assertIn("excel-run: NOT_RUN", printed)
             build(folder)
-            status, printed = self.run_main(str(folder), "--commit", COMMIT)
-            self.assertEqual(status, 0, printed)
-            self.assertIn("excel-run: PASS", printed)
-            self.assertIn(f"Built from: {COMMIT} (worktree=clean)", printed)
-            (folder / "host.txt").unlink()
-            status, printed = self.run_main(str(folder), "--commit", COMMIT)
+            with mock.patch.object(check_excel_run, "max_records", return_value=LARGE_RECORDS):
+                status, printed = self.run_main(str(folder), "--commit", COMMIT)
+                self.assertEqual(status, 0, printed)
+                self.assertIn("excel-run: PASS", printed)
+                self.assertIn(f"Built from: {COMMIT} (worktree=clean)", printed)
+                self.assertIn(f"Large run: {LARGE_RECORDS} flow records validated", printed)
+                self.assertIn("  api-csv: PASS (3 cases, 15 assertions)", printed)
+                (folder / "host.txt").unlink()
+                status, printed = self.run_main(str(folder), "--commit", COMMIT)
             self.assertEqual(status, 1)
             self.assertIn("excel-run: FAIL", printed)
+
+    def test_the_large_run_folder_is_written(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch, \
+                mock.patch.object(check_excel_run, "max_records", return_value=7):
+            target = Path(scratch) / "large"
+            status, printed = self.run_main("--write-large", str(target))
+            self.assertEqual(status, 0)
+            self.assertIn("7 flow records", printed)
+            self.assertEqual(len((target / "flows.csv").read_text(encoding="utf-8").splitlines()), 8)
+
+    def test_the_evidence_and_commit_are_required_to_check(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_main("folder")
 
     def test_an_unknown_commit_cannot_be_checked(self) -> None:
         status, printed = self.run_main("folder", "--commit", "no-such-commit")

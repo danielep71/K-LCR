@@ -99,7 +99,11 @@ harness leaves against the commit the workbook was built from, without
 Excel: `candidate.txt` (the commit, a clean working tree and the manifest's
 Git blob id), the modules exported back from the workbook, the four logs and
 the verification report that `tests/host/TEST_LCR_Excel_Evidence.bas` saves,
-the host record and the host state before and after the runs. It ends with
+the host record and the host state before and after the runs, and the input
+evidence: the log of each unit suite of the API, the records of every folder
+of `tests/contract` compared with `check_contract.py` and `expected.json` at
+the commit, and the timed large run, which it writes again with
+`--write-large` and validates with `check_contract.py`. It ends with
 `excel-run: PASS`, `FAIL` or `NOT_RUN` (exit 0, 1 or 2); the procedure and
 what each finding means are in
 [INSTALLATION.md](../INSTALLATION.md#-recording-host-evidence).
@@ -110,8 +114,9 @@ python tools/check_excel_run.py test-results/excel-run --commit <commit>
 
 `Run-KLCR-ExcelEvidence.ps1` (or `Run-KLCR-ExcelEvidence.cmd`, which runs it
 with `-AllowVbomAccess` and the arguments it is given) records the whole run unattended on Windows Excel:
-two synchronizations, the compile through the VBE, the harness run,
-`host.txt` from what it observed and the check, each Excel step under a time
+two synchronizations, the compile through the VBE, the harness run, the
+input run on a large run folder it writes and removes, `host.txt` from what
+it observed and the check, each Excel step under a time
 limit that stops Excel instead of waiting on a dialog
 ([INSTALLATION.md](../INSTALLATION.md#unattended-run)). No test runs it: it
 needs Windows Excel. It recorded the run of 2026-12-11 (#15).

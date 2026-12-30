@@ -115,13 +115,27 @@ Use only the categories an entry needs.
   the documented order and returns every finding, the file digests, the run
   fingerprint and the reconciliation totals. Numbers are read without the
   Windows locale: `1.5` is one and a half and `1,5` is an `LCR-TYPE` finding
-  under any regional setting. For 9 fixtures of `tests/contract` and 1,500
+  under any regional setting. For the 8 folders of `tests/contract` and 1,500
   generated variants, the findings with their messages, the digests, the
   fingerprint and the totals in LibreOffice equal those of
   `tools/check_contract.py`. The suites of the three modules in `tests/unit/`
   passed in LibreOffice; they have not yet been compiled or run in Excel,
   nothing calls the validator yet, and the time for one million records is
   still to be measured (#259).
+- Workbook: `src/host/excel/LCR_Excel_Files.bas` reads `run.csv`,
+  `assets.csv` and `flows.csv` of a folder as bytes, unchanged, for the
+  validator. The Excel run evidence now also covers the input contract:
+  `TEST_LCR_Excel_Evidence.SaveInputEvidence` saves the log of each unit
+  suite of the API, the findings, totals, digests and fingerprint of every
+  folder of `tests/contract` read from disk (`tests/host/TEST_LCR_Host_Contract.bas`),
+  and the timed validation of a `flows.csv` of 1,000,000 records that
+  `tools/check_excel_run.py --write-large` writes. `check_excel_run.py`
+  compares each record with `tools/check_contract.py` and `expected.json`
+  at the commit, and `Run-KLCR-ExcelEvidence.ps1` runs the new step and
+  records the peak working set of Excel. In LibreOffice the 8 folders give
+  the reference validator's records; the new step has not yet been run in
+  Excel, so the time and memory for one million records are still to be
+  recorded (#259).
 
 ### Changed
 

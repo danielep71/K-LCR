@@ -18,8 +18,16 @@ command that asks nothing:
    macros enabled for that instance only, and compiles the VBA project with
    the VBE's Debug > Compile command.
 4. Runs TEST_LCR_Excel_Evidence.SaveHarnessEvidence on the evidence folder.
+   Then writes the large run folder test-results\excel-run-large with
+   tools\check_excel_run.py --write-large (a flows.csv of 1,000,000
+   records) and runs TEST_LCR_Excel_Evidence.SaveInputEvidence on the
+   evidence folder, tests\contract and that folder: the unit suites of the
+   API, every contract folder and the timed large run. It reads the peak
+   working set of the Excel process afterwards, and removes the large run
+   folder at the end.
 5. Writes host.txt from what it observed: the Windows build read from the
-   registry, the references of the VBA project and the compile result.
+   registry, the references of the VBA project, the compile result and the
+   peak working set of Excel.
 6. Closes the workbook without saving, quits Excel, and runs
    tools\check_excel_run.py on the folder. The report is saved as
    test-results\excel-run-report.txt.
@@ -39,6 +47,10 @@ already be on. A policy value, if one is set, wins over both.
 .PARAMETER TimeoutSeconds
 The time limit of each Excel step (synchronization, compile, harness run).
 Default 600.
+
+.PARAMETER InputTimeoutSeconds
+The time limit of the input step (SaveInputEvidence), which validates the
+large run. Default 7200.
 
 .PARAMETER Python
 The Python 3.12 (or later) launcher that runs check_excel_run.py. Default:
@@ -69,6 +81,10 @@ param(
     [int]$TimeoutSeconds = 600,
 
     [Parameter(Mandatory = $false)]
+    [ValidateRange(60, 28800)]
+    [int]$InputTimeoutSeconds = 7200,
+
+    [Parameter(Mandatory = $false)]
     [string]$Python
 )
 
@@ -90,6 +106,8 @@ $results = Join-Path $repoRoot "test-results"
 $workbookPath = Join-Path $results "K-LCR_Development.xlsm"
 $evidencePath = Join-Path $results "excel-run"
 $reportPath = Join-Path $results "excel-run-report.txt"
+$largePath = Join-Path $results "excel-run-large"
+$contractPath = Join-Path $repoRoot "tests\contract"
 $syncScript = Join-Path $repoRoot "tools\Sync-KLCR-VBA.ps1"
 $checker = Join-Path $repoRoot "tools\check_excel_run.py"
 
@@ -244,6 +262,7 @@ $excel = $null
 $workbook = $null
 $compile = "NOT_RUN: the compile step was not reached"
 $references = @()
+$memory = ""
 $exitCode = 1
 
 try {
@@ -352,6 +371,50 @@ try {
         throw "The harness run failed: $runError"
     }
     Write-Step "Harness run: SaveHarnessEvidence completed"
+
+    # The large run folder, written by the checker so that it can write the
+    # same folder again when it checks the evidence.
+    if (Test-Path -LiteralPath $largePath) {
+        Remove-Item -LiteralPath $largePath -Recurse -Force
+    }
+    $pythonCommand = Resolve-Python
+    $arguments = @($pythonCommand | Select-Object -Skip 1) + @($checker, "--write-large", $largePath, "--root", $repoRoot)
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $null = & $pythonCommand[0] @arguments 2>&1
+        $writeCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previous
+    }
+    if ($writeCode -ne 0) {
+        throw "The large run folder could not be written (exit code $writeCode)."
+    }
+    Write-Step "Large run folder: written by check_excel_run.py --write-large"
+
+    # Run the input evidence: the unit suites, the contract folders and the
+    # large run, under its own time limit.
+    $watchdog = Start-Watchdog -ProcessId $excelId -Seconds $InputTimeoutSeconds
+    $runError = $null
+    try {
+        $null = $excel.Run("'$($workbook.Name)'!TEST_LCR_Excel_Evidence.SaveInputEvidence", $evidencePath,
+            $contractPath, $largePath)
+    }
+    catch {
+        $runError = $_.Exception.Message
+    }
+    if (Stop-Watchdog -Watchdog $watchdog) {
+        throw "The input run did not finish within $InputTimeoutSeconds s."
+    }
+    if ($null -ne $runError) {
+        throw "The input run failed: $runError"
+    }
+    $peak = (Get-Process -Id $excelId -ErrorAction SilentlyContinue).PeakWorkingSet64
+    if ($null -ne $peak) {
+        $memory = "$([math]::Round($peak / 1MB)) MiB peak working set of the Excel process"
+    }
+    Write-Step "Input run: SaveInputEvidence completed ($memory)"
 }
 catch {
     Write-Step "FAILED: $($_.Exception.Message)"
@@ -367,6 +430,9 @@ finally {
     }
     [System.GC]::Collect()
     [System.GC]::WaitForPendingFinalizers()
+    if (Test-Path -LiteralPath $largePath) {
+        Remove-Item -LiteralPath $largePath -Recurse -Force -ErrorAction SilentlyContinue
+    }
 
     if ($vbomSaved) {
         if ($vbomExisted) {
@@ -387,6 +453,9 @@ if (Test-Path -LiteralPath (Join-Path $evidencePath "environment.txt") -PathType
         "references=$($references -join '; ')",
         "compile=$compile"
     )
+    if ($memory) {
+        $hostLines += "memory=$memory"
+    }
     [System.IO.File]::WriteAllText((Join-Path $evidencePath "host.txt"), ($hostLines -join "`n") + "`n",
         (New-Object System.Text.ASCIIEncoding))
     Write-Step "host.txt: written from the registry, the project's references and the compile result"
