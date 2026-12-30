@@ -21,12 +21,25 @@ against the candidate commit, without Excel:
 - environment.txt and host-state.txt: the supported host (Microsoft Excel,
   64-bit Office, VBA7) and the same host state after the runs as before;
 - host.txt, written by hand or by tools/Run-KLCR-ExcelEvidence.ps1: the
-  Windows build, the references and the compile result.
+  Windows build, the references and the compile result;
+- the unit-<suite>.log of each unit suite of the API, from SaveInputEvidence:
+  each holds, record for record, a passing run of the commit's suite;
+- contract.log: for every folder of tests/contract/ at the commit, read from
+  disk by the workbook, the findings, totals, file digests and fingerprint
+  that tools/check_contract.py gives, and the findings of expected.json as
+  [code, file, record, column], in the same order;
+- large.log: the same for the large run folder that --write-large writes,
+  with the contract's maximum number of flow records, and the time the
+  workbook took to read and to validate it.
 
 Every file the run wrote must be newer than candidate.txt, and none may hold
 a path. The verdict is PASS, FAIL or NOT_RUN: NOT_RUN when the folder holds
 no output of a run at all. It proves only that the evidence is consistent
 with the commit; it does not run Excel and validates no LCR calculation.
+
+With --write-large FOLDER it writes the large run folder instead: run.csv
+and assets.csv of tests/contract/eu-valid and a flows.csv of the contract's
+maximum number of records, each a record of eu-valid with a new flow_id.
 
 Exit status: 0 PASS, 1 FAIL, 2 NOT_RUN or the commit could not be read.
 """
@@ -40,9 +53,13 @@ import math
 import re
 import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
+
+import check_contract
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "tools/vba-projects.json"
@@ -56,7 +73,21 @@ HOST_STATE = "host-state.txt"
 HOST = "host.txt"
 LOGS = {"NORMAL": "normal.log", "INJECTED_FAILURE": "injected.log",
         "SKIPPED_CASE": "skipped.log", "CLEANUP_PROBLEM": "cleanup.log"}
-RUN_OUTPUTS = (*LOGS.values(), VERIFICATION, ENVIRONMENT, HOST_STATE)
+UNIT_SUITES = {"api-utf8": "tests/unit/TEST_LCR_API_Utf8.bas",
+               "api-sha256": "tests/unit/TEST_LCR_API_Sha256.bas",
+               "api-contract": "tests/unit/TEST_LCR_API_Contract.bas",
+               "api-csv": "tests/unit/TEST_LCR_API_Csv.bas",
+               "api-reconcile": "tests/unit/TEST_LCR_API_Reconcile.bas",
+               "api-input-contract": "tests/unit/TEST_LCR_API_InputContract.bas"}
+UNIT_LOGS = {name: f"unit-{name}.log" for name in UNIT_SUITES}
+CONTRACT_LOG = "contract.log"
+LARGE_LOG = "large.log"
+CONTRACT_DIR = "tests/contract"
+LARGE_SOURCE = "eu-valid"
+LARGE_NAME = "large"
+TIMINGS = ("read_ms", "validate_ms")
+RUN_OUTPUTS = (*LOGS.values(), VERIFICATION, ENVIRONMENT, HOST_STATE, *UNIT_LOGS.values(), CONTRACT_LOG,
+               LARGE_LOG)
 CANDIDATE_FIELDS = ("commit", "worktree", "manifest")
 ENVIRONMENT_FIELDS = ("host", "version", "build", "os", "office", "runtime", "decimal", "country")
 SUPPORTED = {"host": "Microsoft Excel", "office": "64-bit", "runtime": "VBA7"}
@@ -116,6 +147,7 @@ class Plan:
     failing: list[str]
     cleanup: str
     result: dict[str, str]
+    suite: str = "examples"
 
 
 @dataclass
@@ -126,6 +158,9 @@ class Evidence:
     environment: dict[str, str] = field(default_factory=dict)
     host: dict[str, str] = field(default_factory=dict)
     modes: dict[str, str] = field(default_factory=dict)
+    units: dict[str, str] = field(default_factory=dict)
+    contract: list[str] = field(default_factory=list)
+    large: str = ""
     ran: bool = False
 
 
@@ -251,15 +286,18 @@ def check_sources(root: Path, commit: str, folder: Path, evidence: Evidence) -> 
     return {name: data for name, (data, _) in expected.items()}
 
 
-def read_suite(source: bytes) -> Suite:
+def read_suite(source: bytes, runner_name: str = "RunSuite", call: re.Pattern[str] = CALL) -> Suite:
+    """The cases and assertions that the suite's runner calls, in order: by
+    default the example suite, whose cases are called Case<Name>; a unit suite
+    names its runner <Module>_RunSuite and its cases <Module>_Case<Name>."""
     text = source.decode("ascii", errors="replace").replace("\r\n", "\n")
     bodies = {match.group(1): match.group(0) for match in PROCEDURE.finditer(text)}
     constants = {name: int(value) for name, value in CONSTANT.findall(text)}
-    runner = bodies.get("RunSuite", "")
+    runner = bodies.get(runner_name, "")
     skipped_calls = {name for block in SKIPPED.findall(runner) for name in block.split()}
     suite = Suite([], [], [], [], constants.get("EXPECTED_CASES", -1),
                   constants.get("EXPECTED_ASSERTIONS", -1))
-    for name in CALL.findall(runner):
+    for name in call.findall(runner):
         body = bodies.get(name, "")
         case = BEGIN_CASE.findall(body)
         case_id = case[0] if case else name
@@ -295,19 +333,20 @@ def failed_error(root: Path, commit: str, evidence: Evidence) -> int:
     return value - (1 << 32) if value >= 1 << 31 else value
 
 
+def result(verdict: str, operation: str, complete: bool, kept: tuple[list[str], list[str]],
+           failures: int, cleanup: str = "PASS", suite: str = "examples") -> dict[str, str]:
+    """The RESULT record of a run, as the harness writes it."""
+    return {"RESULT": verdict, "suite": suite, "operation": operation,
+            "completeness": "COMPLETE" if complete else "INCOMPLETE",
+            "cases": str(len(kept[0])), "assertions": str(len(kept[1])),
+            "failures": str(failures), "cleanup": cleanup,
+            "recovery": "NONE" if cleanup == "PASS" else "REQUIRED"}
+
+
 def plans(suite: Suite) -> list[Plan]:
     skipped = set(suite.skipped)
     kept_cases = [case for case in suite.cases if case not in skipped]
     kept_assertions = [item for item in suite.assertions if item not in skipped]
-
-    def result(verdict: str, operation: str, complete: bool, kept: tuple[list[str], list[str]],
-               failures: int, cleanup: str = "PASS") -> dict[str, str]:
-        return {"RESULT": verdict, "suite": "examples", "operation": operation,
-                "completeness": "COMPLETE" if complete else "INCOMPLETE",
-                "cases": str(len(kept[0])), "assertions": str(len(kept[1])),
-                "failures": str(failures), "cleanup": cleanup,
-                "recovery": "NONE" if cleanup == "PASS" else "REQUIRED"}
-
     every = (suite.cases, suite.assertions)
     kept = (kept_cases, kept_assertions)
     return [Plan("NORMAL", *every, [], "PASS", result("PASS", "PASS", True, every, 0)),
@@ -321,7 +360,7 @@ def plans(suite: Suite) -> list[Plan]:
 
 def sequence(plan: Plan) -> list[tuple[str, str]]:
     """Every record the run writes, as (key, first value), in order."""
-    records = [("RUN", "examples")]
+    records = [("RUN", plan.suite)]
     for case in plan.cases:
         records.append(("CASE", case))
         for item in (name for name in plan.assertions if name.startswith(f"{case}/")):
@@ -554,6 +593,178 @@ def check_verification(folder: Path, results: dict[str, str], failed: int,
                                  f"modes={len(LOGS)}; deviations=0")
 
 
+def unit_plan(name: str, suite: Suite) -> Plan:
+    """What a passing NORMAL run of a unit suite logs."""
+    every = (suite.cases, suite.assertions)
+    return Plan("NORMAL", *every, [], "PASS", result("PASS", "PASS", True, every, 0, suite=name), suite=name)
+
+
+def check_units(sources: dict[str, bytes], folder: Path, evidence: Evidence) -> None:
+    """Each unit suite of the API passed, record for record, as its source at
+    the commit requires."""
+    for name, path in UNIT_SUITES.items():
+        module = Path(path).stem
+        source = sources.get(Path(path).name)
+        filename = UNIT_LOGS[name]
+        if source is None:
+            evidence.findings.append(f"{path}: not a component of the development workbook")
+            evidence.units[name] = "FAIL (no suite)"
+            continue
+        suite = read_suite(source, f"{module}_RunSuite", re.compile(rf"^\s+({module}_Case\w+)$", re.M))
+        if (len(suite.cases), len(suite.assertions)) != (suite.expected_cases, suite.expected_assertions):
+            evidence.findings.append(f"{path}: its runner calls {len(suite.cases)} case(s) and "
+                                     f"{len(suite.assertions)} assertion(s), but it expects "
+                                     f"{suite.expected_cases} and {suite.expected_assertions}")
+        log = folder / filename
+        if not log.is_file():
+            evidence.findings.append(f"{filename}: missing")
+            evidence.units[name] = "NOT_RUN (no log)"
+            continue
+        problems: list[str] = []
+        records = read_log(log, problems)
+        plan = unit_plan(name, suite)
+        if records and check_sequence(filename, records, sequence(plan), problems):
+            check_fields(filename, records, plan, suite, problems)
+        check_counts(filename, records, problems)
+        evidence.units[name] = "FAIL" if problems else (f"PASS ({len(suite.cases)} cases, "
+                                                        f"{len(suite.assertions)} assertions)")
+        evidence.findings += problems
+
+
+def contract_tree(root: Path, commit: str, target: Path) -> None:
+    """Write the contract, the categories and tests/contract/ as they are at the
+    commit under target, so that check_contract.py validates the commit's
+    fixtures with the commit's contract."""
+    listed = git(root, "ls-tree", "-r", "--name-only", commit, "--", CONTRACT_DIR).decode().split("\n")
+    paths = [str(check_contract.CONTRACT.as_posix()), str(check_contract.CATEGORIES.as_posix()),
+             *[path for path in listed if path]]
+    for path, data in zip(paths, show(root, commit, paths), strict=True):
+        destination = target / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(data)
+
+
+def report_records(report: dict[str, Any], name: str, key: str) -> list[str]:
+    """The records the workbook writes for one validated folder: the first
+    record, a FINDING per finding and a TOTAL per reconciliation row, in the
+    order of the reference validator's report."""
+    digests = {file: (report["files"].get(file) or {}).get("sha256") or "missing"
+               for file in ("run", "assets", "flows")}
+    records = [f"{key}={name}; status={report['status']}; findings={len(report['findings'])}; "
+               f"fingerprint={report['fingerprint']}; run={digests['run']}; assets={digests['assets']}; "
+               f"flows={digests['flows']}"]
+    records += [f"FINDING={name}; code={item['code']}; file={item['file']}; record={item['record']}; "
+                f"column={item['column']}" for item in report["findings"]]
+    for file in ("assets", "flows", "run"):
+        for item, value in (report["reconciliation"].get(file) or {}).items():
+            groups = value.items() if isinstance(value, dict) else [("", value)]
+            records += [f"TOTAL={name}; file={file}; item={item}; group={group}; value={total}"
+                        for group, total in groups]
+    return records
+
+
+def log_lines(path: Path) -> list[str]:
+    return [line for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if line]
+
+
+def compare_lines(name: str, actual: list[str], expected: list[str], problems: list[str]) -> bool:
+    """The log holds exactly the expected records; report the first difference."""
+    for number, (left, right) in enumerate(zip(actual, expected, strict=False), 1):
+        if left != right:
+            problems.append(f"{name}:{number}: {left[:160]!r}, expected {right[:160]!r}")
+            return False
+    if len(actual) != len(expected):
+        problems.append(f"{name}: {len(actual)} record(s), expected {len(expected)}")
+        return False
+    return True
+
+
+def check_contract_log(tree: Path, folder: Path, evidence: Evidence) -> None:
+    """The workbook validated every folder of tests/contract/ as the reference
+    validator does, and found the findings of expected.json."""
+    path = folder / CONTRACT_LOG
+    if not path.is_file():
+        evidence.findings.append(f"{CONTRACT_LOG}: missing")
+        return
+    cases = sorted(entry for entry in (tree / CONTRACT_DIR).iterdir() if entry.is_dir())
+    expected: list[str] = []
+    reference = json.loads((tree / CONTRACT_DIR / "expected.json").read_text(encoding="utf-8"))["cases"]
+    for case in cases:
+        expected += report_records(check_contract.validate_run(tree, case), case.name, "CONTRACT")
+    expected.append(f"END=CONTRACT; cases={len(cases)}")
+    actual = log_lines(path)
+    problems: list[str] = []
+    compare_lines(CONTRACT_LOG, actual, expected, problems)
+    for case in cases:
+        found = [line.split("; ", 1)[1] for line in actual if line.startswith(f"FINDING={case.name}; ")]
+        wanted = [f"code={code}; file={file}; record={record}; column={column}"
+                  for code, file, record, column in reference.get(case.name, {}).get("findings", [])]
+        if found != wanted:
+            problems.append(f"{CONTRACT_LOG}: {case.name}: the findings are not those of expected.json")
+        evidence.contract.append(f"{case.name}: {len(found)} finding(s), expected {len(wanted)}")
+    evidence.findings += problems
+
+
+def write_large(source: Path, target: Path, records: int) -> None:
+    """A valid run folder with ``records`` flow records: run.csv and assets.csv
+    of ``source``, and its flow records repeated, each with a new flow_id."""
+    target.mkdir(parents=True, exist_ok=True)
+    for name in ("run.csv", "assets.csv"):
+        (target / name).write_bytes((source / name).read_bytes())
+    header, *body = (source / "flows.csv").read_bytes().decode("utf-8").splitlines()
+    rows = [header] + [f"F{number:07d}{body[(number - 1) % len(body)][body[(number - 1) % len(body)].index(';'):]}"
+                       for number in range(1, records + 1)]
+    (target / "flows.csv").write_bytes(("\n".join(rows) + "\n").encode("utf-8"))
+
+
+def max_records(tree: Path) -> int:
+    contract = json.loads((tree / check_contract.CONTRACT).read_text(encoding="utf-8"))
+    return int(contract["format"]["max_records"])
+
+
+def check_large_log(tree: Path, folder: Path, records: int | None, evidence: Evidence) -> None:
+    """The workbook validated the large run folder as the reference validator
+    does, and recorded the time it took."""
+    path = folder / LARGE_LOG
+    if not path.is_file():
+        evidence.findings.append(f"{LARGE_LOG}: missing")
+        return
+    count = records if records is not None else max_records(tree)
+    with tempfile.TemporaryDirectory(prefix="klcr-large-") as scratch:
+        target = Path(scratch) / LARGE_NAME
+        write_large(tree / CONTRACT_DIR / LARGE_SOURCE, target, count)
+        expected = report_records(check_contract.validate_run(tree, target), LARGE_NAME, "LARGE")
+    actual = log_lines(path)
+    problems: list[str] = []
+    timings: dict[str, str] = {}
+    if actual:
+        head = parse_record(actual[0], 1)
+        if head is not None:
+            timings = {key: head.fields.get(key, "") for key in TIMINGS}
+            kept = [part for part in actual[0].split("; ") if part.split("=", 1)[0] not in TIMINGS]
+            actual = ["; ".join(kept), *actual[1:]]
+        for key, value in timings.items():
+            if not value.isdigit():
+                problems.append(f"{LARGE_LOG}:1: {key}={value!r} is not a number of milliseconds")
+    compare_lines(LARGE_LOG, actual, expected, problems)
+    if not problems:
+        evidence.large = (f"{count} flow records validated; read {int(timings['read_ms']) / 1000:.1f} s, "
+                          f"validated {int(timings['validate_ms']) / 1000:.1f} s")
+    else:
+        evidence.large = "FAIL"
+    evidence.findings += problems
+
+
+def check_inputs(root: Path, commit: str, folder: Path, sources: dict[str, bytes], records: int | None,
+                 evidence: Evidence) -> None:
+    check_units(sources, folder, evidence)
+    with tempfile.TemporaryDirectory(prefix="klcr-contract-") as scratch:
+        tree = Path(scratch)
+        contract_tree(root, commit, tree)
+        check_contract_log(tree, folder, evidence)
+        check_large_log(tree, folder, records, evidence)
+
+
 def check_host(folder: Path, evidence: Evidence) -> None:
     path = folder / ENVIRONMENT
     if path.is_file():
@@ -609,7 +820,9 @@ def check_files(folder: Path, evidence: Evidence) -> None:
             evidence.findings.append(f"{name}: holds a file path; remove machine details")
 
 
-def check(root: Path, commit: str, folder: Path) -> Evidence:
+def check(root: Path, commit: str, folder: Path, large_records: int | None = None) -> Evidence:
+    """Check the evidence folder against the commit. ``large_records`` replaces
+    the contract's maximum as the size of the large run, for tests."""
     evidence = Evidence()
     evidence.ran = folder.is_dir() and any((folder / name).is_file() for name in RUN_OUTPUTS)
     if not evidence.ran:
@@ -625,6 +838,7 @@ def check(root: Path, commit: str, folder: Path) -> Evidence:
                                  f"exactly one assertion, found {suite.injected}")
     results = check_logs(folder, suite, evidence)
     check_verification(folder, results, failed_error(root, commit, evidence), evidence)
+    check_inputs(root, commit, folder, sources, large_records, evidence)
     check_host(folder, evidence)
     check_files(folder, evidence)
     return evidence
@@ -648,6 +862,13 @@ def report(commit: str, evidence: Evidence) -> str:
              f"Compile: {evidence.host.get('compile', '')}",
              "Modes:"]
     lines += [f"  {mode}: {status}" for mode, status in evidence.modes.items()]
+    lines.append("Unit suites:")
+    lines += [f"  {name}: {status}" for name, status in evidence.units.items()]
+    lines.append("Contract folders (workbook findings, expected.json findings):")
+    lines += [f"  {line}" for line in evidence.contract]
+    lines.append(f"Large run: {evidence.large or 'not checked'}")
+    if evidence.host.get("memory"):
+        lines.append(f"Excel peak working set: {evidence.host['memory']}")
     lines.append("Fingerprints (Git blob ids at the commit):")
     lines += [f"  {name} {blob}" for name, blob in sorted(evidence.hashes.items())]
     lines += [f"FAIL: {finding}" for finding in evidence.findings]
@@ -662,11 +883,19 @@ def report(commit: str, evidence: Evidence) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("evidence", type=Path, help="folder holding the run's evidence")
-    parser.add_argument("--commit", required=True, help="the commit the workbook was built from")
+    parser.add_argument("evidence", type=Path, nargs="?", help="folder holding the run's evidence")
+    parser.add_argument("--commit", help="the commit the workbook was built from")
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--write-large", type=Path, metavar="FOLDER",
+                        help="write the large run folder instead of checking evidence")
     args = parser.parse_args(argv)
     root = args.root.resolve()
+    if args.write_large is not None:
+        write_large(root / CONTRACT_DIR / LARGE_SOURCE, args.write_large, max_records(root))
+        print(f"large run written: {max_records(root)} flow records")
+        return 0
+    if args.evidence is None or not args.commit:
+        parser.error("the evidence folder and --commit are required")
     try:
         commit = git(root, "rev-parse", "--verify", f"{args.commit}^{{commit}}").decode().strip()
     except RuntimeError as error:

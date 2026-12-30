@@ -7,8 +7,8 @@
 > refactoring of v0.3.0 builds: what the Excel host, the public VBA API and the
 > core each own, how a run travels between them, and the gate that keeps them
 > apart. Only `LCR_API_Sha256`, `LCR_API_Utf8`, `LCR_API_Contract`,
-> `LCR_API_Csv`, `LCR_API_Reconcile` and `LCR_API_InputContract` exist in
-> `src/` so far (#259); the prototype keeps its own layout ([PROTOTYPE.md](PROTOTYPE.md))
+> `LCR_API_Csv`, `LCR_API_Reconcile`, `LCR_API_InputContract` and
+> `LCR_Excel_Files` exist in `src/` so far (#259); the prototype keeps its own layout ([PROTOTYPE.md](PROTOTYPE.md))
 > until #257 moves it. The direction and the
 > boundaries come from [REPOSITORY_STRUCTURE.md](REPOSITORY_STRUCTURE.md); the
 > names, types and contracts from [VBA house style](VBA_HOUSE_STYLE.md).
@@ -85,7 +85,7 @@ for #263.
 | --- | --- | --- | --- |
 | `LCR_Excel_Commands` | The buttons **Run**, **Validate** and **Clear**, and their unattended forms for scripts and tests | `RunLCR`, `ValidateInputs`, `ClearOutputs`, `AutomationRunLCR`, `AutomationValidate` | `LCR_API_Run`, the host components below |
 | `LCR_Excel_State` | Capture and restore of the Excel settings an operation changes, on success and on failure, keeping the first error when the restore fails too | `CaptureExcelState`, `RestoreExcelState` | — |
-| `LCR_Excel_Files` | The folder the user selects and the three files read as bytes; the only module with file statements | `ReadRunFiles` | — |
+| `LCR_Excel_Files` | The three files of a run folder read whole as bytes, a missing file reported as absent and an unreadable one as a host failure; the only module with file statements. The dialog that selects the folder comes with the commands | `LCR_Excel_Files_ReadRunFiles` | `LCR_API_Contract` for the file names |
 | `LCR_Excel_Sheets` | The sheet route: the input sheets, laid out in the contract's columns, written out as the same UTF-8 CSV bytes, so that one validator serves both routes (#259); sheet lookup by name | `SheetsToRunFiles`, `GetSheet` | `LCR_Excel_Layout` |
 | `LCR_Excel_Output` | Writing a complete result: status cells, figures, components, record lineage and diagnostics; clearing the outputs; never a partial write (PD-09, #263) | `WriteResult`, `ClearOutputArea` | `LCR_Excel_Layout`, `LCR_Core_Types` |
 | `LCR_Excel_Layout` | The layout constants: sheet names, header rows, first rows and columns | Constants only | — |
