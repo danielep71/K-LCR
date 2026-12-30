@@ -1,13 +1,14 @@
 # 🏛️ Target workbook and calculation architecture
 
-**Host -> API -> core · Design for v0.3.0 · Not implemented yet**
+**Host -> API -> core · Design for v0.3.0 · Being implemented**
 
 > [!IMPORTANT]
 > **Design, not code.** This document fixes the components that the
 > refactoring of v0.3.0 builds: what the Excel host, the public VBA API and the
 > core each own, how a run travels between them, and the gate that keeps them
-> apart. Nothing here exists in `src/` yet; the prototype keeps its own layout
-> ([PROTOTYPE.md](PROTOTYPE.md)) until #257 moves it. The direction and the
+> apart. Only `LCR_API_Sha256` and `LCR_API_Utf8` exist in `src/` so far
+> (#259); the prototype keeps its own layout ([PROTOTYPE.md](PROTOTYPE.md))
+> until #257 moves it. The direction and the
 > boundaries come from [REPOSITORY_STRUCTURE.md](REPOSITORY_STRUCTURE.md); the
 > names, types and contracts from [VBA house style](VBA_HOUSE_STYLE.md).
 
@@ -35,7 +36,9 @@ profiles define in the same way.
 
 Each component below is one exported standard module, named as the
 [house style](VBA_HOUSE_STYLE.md#%EF%B8%8F-naming-and-component-boundaries)
-requires. Core and API modules use `Option Private Module`, except the API
+requires. Its procedures carry the component's name as a prefix, as
+`LCR_API_Sha256_HashBytes` does; the public members of a component not yet
+written are listed by the short name of their purpose. Core and API modules use `Option Private Module`, except the API
 modules that hold the entry points.
 
 ### Core
@@ -66,11 +69,11 @@ for #263.
 | --- | --- | --- | --- |
 | `LCR_API_Run` | The entry points; one run from bytes to result: fingerprint, parsing, validation, explicit identity, parameter selection, calculation, lineage | `ValidateRunLCR`, `CalculateRunLCR` | The API components below, `LCR_Core_EU_Calculation` |
 | `LCR_API_Errors` | The API's error numbers, and the mapping of any error raised inside a run to `CALC-INTERNAL` with a sanitized description | Error constants; `InternalFailure` | `LCR_Core_Types`, `LCR_Core_Diagnostics` |
-| `LCR_API_Utf8` | UTF-8 decoding of a file's bytes, with or without a byte-order mark; an invalid byte or a NUL is `LCR-ENCODING` | `DecodeUtf8` | — |
+| `LCR_API_Utf8` | UTF-8 decoding of a file's bytes, with or without a byte-order mark; an invalid byte or a NUL is `LCR-ENCODING` | `LCR_API_Utf8_DecodeBytes` | — |
 | `LCR_API_Csv` | The CSV grammar of the input contract: records, `;` fields, `"` quoting, LF or CRLF, the header in any column order | `ParseCsv` | `LCR_API_Utf8` |
 | `LCR_API_InputContract` | The checks of the input contract in its documented order: file, field, run and record findings, one finding per field; the number grammar without the Windows locale | `ValidateInput` | `LCR_API_Csv`, `LCR_API_Contract`, `LCR_Core_Types` |
 | `LCR_API_Contract` | Generated from `data-contract.json` and `categories.json`: columns, allowed values, categories with their direction, level and collateral rule, exclusions, finding codes, and the SHA-256 of both files | Read-only accessors | — |
-| `LCR_API_Sha256` | SHA-256 in plain VBA, checked against the FIPS 180-4 test vectors | `Sha256Hex` | — |
+| `LCR_API_Sha256` | SHA-256 in plain VBA, checked against the FIPS 180-4 test vectors | `LCR_API_Sha256_HashBytes` | — |
 | `LCR_API_Reconcile` | The input totals of the contract: record counts and exact totals by asset category, by flow direction and category, in the representation #262 decides | `ReconcileInput` | `LCR_Core_Types` |
 | `LCR_API_Parameters` | The registry of the parameter sets in the workbook and the selection of one by the run's profile and identifier: `CALC-PARAMETER-SET-PROFILE`, `CALC-PARAMETER-SET-INVALID`, `CALC-ILLUSTRATIVE` (#261) | `SelectParameterSet` | The generated set modules, `LCR_Core_Types` |
 | `LCR_API_PS_<set>` | One generated module per parameter set, named after its identifier within VBA's 31-character limit, with the revision that #261 adds: every factor and limit with its source and locator, the status and the SHA-256 of the JSON it was generated from | Read-only accessors | — |

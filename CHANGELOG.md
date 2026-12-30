@@ -87,6 +87,17 @@ Use only the categories an entry needs.
   amount as an error instead of a floor at zero (PD-13), UTF-8 and SHA-256 in
   plain VBA, parameter sets as generated modules, and records as typed arrays.
   No code or contract changed yet (#256).
+- Workbook: the first components of the API, in `src/api/`.
+  `LCR_API_Sha256` computes the SHA-256 of a byte array in plain VBA, without
+  a COM object or a `Declare`; `LCR_API_Utf8` decodes a file's bytes as strict
+  UTF-8, with or without a byte-order mark, and rejects an ill-formed sequence
+  or a NUL with the reason and offset that `tools/check_contract.py` reports.
+  Their suites in `tests/unit/` check the FIPS 180-4 vectors (the empty
+  message, `abc`, the two-block message and one million `a`) and every kind of
+  ill-formed UTF-8. Both are in the production and development workbooks of
+  `tools/vba-projects.json`, and nothing calls them yet. The suites passed in
+  LibreOffice; they have not yet been compiled or run in Excel, and the time
+  to hash and decode a file of 64 MiB is still to be measured (#259).
 
 ### Changed
 

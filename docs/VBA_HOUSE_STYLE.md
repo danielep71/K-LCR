@@ -140,7 +140,7 @@ counts and cleanup result.
 tracked components. Each also runs on its own, for example
 `python tools/check_vba_jumps.py`. Each finding names the file and, where it
 has one, the line. Each passes and says how many components it examined: the
-prototype's and the test harness's today.
+prototype's, the test harness's and those of the API today.
 
 | Check | Enforces |
 | --- | --- |

@@ -17,6 +17,8 @@
     "production": {
       "description": "A workbook that calculates: the components under src/, never a test.",
       "modules": [
+        "src/api/LCR_API_Sha256.bas",
+        "src/api/LCR_API_Utf8.bas",
         "src/core/CORE_Config.bas",
         "src/core/CORE_Engine.bas",
         "src/modules/LCR_Formulas.bas",
@@ -26,12 +28,16 @@
     "development": {
       "description": "A workbook that runs the tests: the production components and every component under tests/.",
       "modules": [
+        "src/api/LCR_API_Sha256.bas",
+        "src/api/LCR_API_Utf8.bas",
         "src/core/CORE_Config.bas",
         "src/core/CORE_Engine.bas",
         "src/modules/LCR_Formulas.bas",
         "src/workbook/M_Main.bas",
         "tests/host/TEST_LCR_Excel_Evidence.bas",
         "tests/modules/TEST_Engine.bas",
+        "tests/unit/TEST_LCR_API_Sha256.bas",
+        "tests/unit/TEST_LCR_API_Utf8.bas",
         "tests/unit/TEST_LCR_Examples.bas",
         "tests/unit/TEST_LCR_Harness.bas"
       ]
