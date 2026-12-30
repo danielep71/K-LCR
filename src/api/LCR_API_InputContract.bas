@@ -1090,8 +1090,9 @@ Private Function LCR_API_InputContract_CheckFields( _
 '   LCR_API_InputContract_AddFinding, LCR_API_Contract_FileKey
 '
 ' NOTES
-'   A key without a finding has the id form, which is ASCII, so LCase$
-'   gives the same folding as Python's casefold. The Collection of keys is
+'   A key without a finding has the id form, which is ASCII, so folding
+'   its ASCII letters gives the same key as Python's casefold, under any
+'   Windows locale. The Collection of keys is
 '   released when the check ends
 '
 ' Author: Daniele Penza
@@ -1170,14 +1171,14 @@ Private Function LCR_API_InputContract_CheckFields( _
                     If Len(Value) > 0 Then
                         FirstRecord = 0
                         On Error Resume Next
-                        FirstRecord = Seen(LCase$(Value))
+                        FirstRecord = Seen(LCR_API_InputContract_AsciiLower(Value))
                         On Error GoTo 0
                         If FirstRecord > 0 Then
                             LCR_API_InputContract_AddFinding FindingCount, Codes, Files, Lines, Records, _
                                 Columns, Messages, CODE_DUPLICATE_KEY, FileName, RecordLines(RecordIndex), _
                                 RecordIndex, Names(KeyColumn), Value & " repeats record " & CStr(FirstRecord)
                         Else
-                            Seen.Add RecordIndex, LCase$(Value)
+                            Seen.Add RecordIndex, LCR_API_InputContract_AsciiLower(Value)
                         End If
                     End If
                 End If
@@ -1706,17 +1707,19 @@ Private Sub LCR_API_InputContract_FlowRules( _
                     'A category the profile does not know ends the checks
                     LCR_API_InputContract_AddFinding FindingCount, Codes, Files, Lines, Records, Columns, _
                         Messages, CODE_CATEGORY_UNKNOWN, FileName, RecordLine, RecordIndex, "category", _
-                        Category & " is not an " & LCase$(Direction) & " category of the profile"
+                        Category & " is not an " & LCR_API_InputContract_AsciiLower(Direction) & _
+                        " category of the profile"
                     Bad(RecordIndex) = True
                 ElseIf CategoryGroups(CategoryIndex) = GROUP_EXCLUDED Then
                     LCR_API_InputContract_AddFinding FindingCount, Codes, Files, Lines, Records, Columns, _
                         Messages, CODE_OUT_OF_SCOPE, FileName, RecordLine, RecordIndex, "category", _
                         Category & " is excluded from v0.1"
                     Bad(RecordIndex) = True
-                ElseIf CategoryGroups(CategoryIndex) <> LCase$(Direction) Then
+                ElseIf CategoryGroups(CategoryIndex) <> LCR_API_InputContract_AsciiLower(Direction) Then
                     LCR_API_InputContract_AddFinding FindingCount, Codes, Files, Lines, Records, Columns, _
                         Messages, CODE_CATEGORY_UNKNOWN, FileName, RecordLine, RecordIndex, "category", _
-                        Category & " is not an " & LCase$(Direction) & " category of the profile"
+                        Category & " is not an " & LCR_API_InputContract_AsciiLower(Direction) & _
+                        " category of the profile"
                     Bad(RecordIndex) = True
                 Else
                     'A category of the direction must meet its rules
@@ -2540,6 +2543,46 @@ Private Function LCR_API_InputContract_IsBlank( _
             End Select
         Next Position
         LCR_API_InputContract_IsBlank = True
+
+End Function
+
+Private Function LCR_API_InputContract_AsciiLower( _
+    ByVal Value As String) As String
+'
+'-------------------------------------------------------------------------------
+'                       FOLD THE ASCII LETTERS OF A TEXT
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Returns Value with A to Z turned into a to z and every other character
+'   unchanged
+'
+' NOTES
+'   LCase$ follows the Windows locale: under Turkish casing it turns "I"
+'   into a dotless i, so "INFLOW" would not match the group "inflow" and
+'   "ID1" would not repeat "id1". The contract's directions and keys are
+'   ASCII, and Python folds them letter by letter in the same way
+'
+' Author: Daniele Penza
+' Updated: 2026-12-30
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Dim Position        As Long     'Character being folded
+    Dim Unit            As Long     'Its code unit
+    Dim Folded          As String   'The text with its ASCII letters folded
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Replace each capital letter in place
+        Folded = Value
+        For Position = 1 To Len(Value)
+            Unit = AscW(Mid$(Value, Position, 1)) And &HFFFF&
+            If Unit >= 65 And Unit <= 90 Then Mid$(Folded, Position, 1) = ChrW$(Unit + 32)
+        Next Position
+        LCR_API_InputContract_AsciiLower = Folded
 
 End Function
 
