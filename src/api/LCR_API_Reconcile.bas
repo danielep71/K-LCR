@@ -202,7 +202,7 @@ Public Function LCR_API_Reconcile_GroupTotals( _
 '   - Gives each selected value the number of its group, in the order the
 '     groups first appear, finding a key through a Collection
 '   - Lists the values group by group with a counting sort
-'   - Sums each group once, then sorts the groups by key
+'   - Sums each group once, then sorts the groups by key with a merge sort
 '
 ' ERROR POLICY
 '   None of its own: each selected value must have the contract's amount
@@ -210,12 +210,16 @@ Public Function LCR_API_Reconcile_GroupTotals( _
 '
 ' DEPENDENCIES
 '   LCR_API_Reconcile_FindGroup, LCR_API_Reconcile_SumList,
-'   LCR_API_Reconcile_CompareCodePoints
+'   LCR_API_Reconcile_SortGroups
 '
 ' NOTES
-'   A Collection compares its keys without regard to case, so a key it
-'   returns is checked again exactly; two keys that differ only in case
-'   are kept as two groups
+'   A Collection compares its keys without regard to case. It holds the
+'   first group of each key so compared; the other groups whose keys
+'   differ from it only in case are chained to it, so that two such keys
+'   stay two groups and a key is never searched for among all the groups.
+'   Each step is at most proportional to n log n in the number of values,
+'   however many distinct keys they hold, as when run.csv is not valid and
+'   the categories are not checked
 '
 ' Author: Daniele Penza
 ' Updated: 2026-12-30
@@ -229,6 +233,7 @@ Public Function LCR_API_Reconcile_GroupTotals( _
     Dim Lookup                  As Collection   'Group number by key, case ignored
     Dim GroupOf()               As Long         'Group number of each value; 0 when not selected
     Dim FoundKeys()             As String       'Keys in the order they first appear
+    Dim NextVariant()           As Long         'Next group whose key differs only in case; 0 for none
     Dim GroupSize()             As Long         'Selected values of each group
     Dim GroupStart()            As Long         'First position of each group in Order
     Dim Order()                 As Long         'Selected values, group by group
@@ -239,9 +244,7 @@ Public Function LCR_API_Reconcile_GroupTotals( _
     Dim Selected                As Long         'Values selected
     Dim ValueIndex              As Long         'Value being looked at
     Dim GroupIndex              As Long         'Group being looked at
-    Dim Probe                   As Long         'Position in the insertion sort
-    Dim HeldKey                 As String       'Key being inserted
-    Dim HeldSum                 As String       'Sum moving with that key
+    Dim LastVariant             As Long         'Last group chained to the key; 0 when the key is new
 
 '-------------------------------------------------------------------------------
 ' INITIALIZE
@@ -255,6 +258,7 @@ Public Function LCR_API_Reconcile_GroupTotals( _
         Set Lookup = New Collection
         ReDim GroupOf(1 To Count)
         ReDim FoundKeys(1 To Count)
+        ReDim NextVariant(1 To Count)
 
 '-------------------------------------------------------------------------------
 ' NUMBER THE GROUPS
@@ -263,15 +267,18 @@ Public Function LCR_API_Reconcile_GroupTotals( _
         For ValueIndex = 1 To Count
             If Include(ValueIndex) Then
                 Selected = Selected + 1
-                GroupIndex = LCR_API_Reconcile_FindGroup(Lookup, FoundKeys, GroupCount, Keys(ValueIndex))
+                GroupIndex = LCR_API_Reconcile_FindGroup(Lookup, FoundKeys, NextVariant, Keys(ValueIndex), _
+                    LastVariant)
                 If GroupIndex = 0 Then
                     GroupCount = GroupCount + 1
                     FoundKeys(GroupCount) = Keys(ValueIndex)
-                    'A key that differs only in case from one already held stays
-                    'out of the Collection and is found by the full search
-                    On Error Resume Next
-                    Lookup.Add GroupCount, Keys(ValueIndex)
-                    On Error GoTo 0
+                    'A new key enters the Collection; one that differs only in
+                    'case from a key held is chained to that key's groups
+                    If LastVariant = 0 Then
+                        Lookup.Add GroupCount, Keys(ValueIndex)
+                    Else
+                        NextVariant(LastVariant) = GroupCount
+                    End If
                     GroupIndex = GroupCount
                 End If
                 GroupOf(ValueIndex) = GroupIndex
@@ -321,20 +328,8 @@ Public Function LCR_API_Reconcile_GroupTotals( _
             SortedSums(GroupIndex) = LCR_API_Reconcile_SumList(Values, Order, GroupStart(GroupIndex), _
                 GroupStart(GroupIndex) + GroupSize(GroupIndex) - 1)
         Next GroupIndex
-    'Sort the groups by key with an insertion sort: they are few
-        For GroupIndex = 2 To GroupCount
-            HeldKey = SortedKeys(GroupIndex)
-            HeldSum = SortedSums(GroupIndex)
-            Probe = GroupIndex - 1
-            Do While Probe >= 1
-                If LCR_API_Reconcile_CompareCodePoints(SortedKeys(Probe), HeldKey) <= 0 Then Exit Do
-                SortedKeys(Probe + 1) = SortedKeys(Probe)
-                SortedSums(Probe + 1) = SortedSums(Probe)
-                Probe = Probe - 1
-            Loop
-            SortedKeys(Probe + 1) = HeldKey
-            SortedSums(Probe + 1) = HeldSum
-        Next GroupIndex
+    'Sort the groups by key, their sums moving with them
+        LCR_API_Reconcile_SortGroups SortedKeys, SortedSums, GroupCount
 
 '-------------------------------------------------------------------------------
 ' RETURN VALUE
@@ -356,8 +351,9 @@ End Function
 Private Function LCR_API_Reconcile_FindGroup( _
     ByVal Lookup As Collection, _
     ByRef FoundKeys() As String, _
-    ByVal GroupCount As Long, _
-    ByVal Key As String) As Long
+    ByRef NextVariant() As Long, _
+    ByVal Key As String, _
+    ByRef LastVariant As Long) As Long
 '
 '-------------------------------------------------------------------------------
 '                            FIND THE GROUP OF A KEY
@@ -371,24 +367,31 @@ Private Function LCR_API_Reconcile_FindGroup( _
 '
 ' INPUTS
 '   Lookup
-'     Group numbers by key, filled by the caller; a key that differs only
-'     in case from one already held is not in it
+'     The first group of each key, filled by the caller; keys compared as
+'     the Collection compares them, without regard to case
 '
 '   FoundKeys
 '     The exact key of each group, from index 1. Read only
 '
-'   GroupCount
-'     The number of groups found so far
+'   NextVariant
+'     For each group, the next group whose key the Collection takes for
+'     the same key; 0 for the last. Read only
 '
 '   Key
 '     The key to find
+'
+'   LastVariant
+'     Output: when no group has Key exactly, the last group of the chain
+'     the Collection returns, to which a new group is chained; 0 when the
+'     Collection has no such key and a new group goes into it
 '
 ' RETURNS
 '   The group number; 0 when no group has that key yet
 '
 ' BEHAVIOR
-'   Asks the Collection first; when it has no such key, or returns a key
-'   that differs in case, looks through every group
+'   Asks the Collection for the first group of the key; returns 0 at once
+'   when it has none, otherwise follows the chain of that group, comparing
+'   each key exactly
 '
 ' ERROR POLICY
 '   The error of a missing key is suppressed and means "not in the
@@ -398,8 +401,8 @@ Private Function LCR_API_Reconcile_FindGroup( _
 '   None
 '
 ' NOTES
-'   The full search runs only for a key the Collection cannot answer
-'   exactly: a new key, or one that differs in case from a key held
+'   The chain holds only the keys that differ from each other in case, so
+'   a lookup never searches the other groups
 '
 ' Author: Daniele Penza
 ' Updated: 2026-12-30
@@ -416,25 +419,232 @@ Private Function LCR_API_Reconcile_FindGroup( _
 ' RETURN VALUE
 '-------------------------------------------------------------------------------
     'Ask the Collection, a missing key leaving the number at 0
+        LastVariant = 0
         On Error Resume Next
         GroupIndex = Lookup(Key)
         On Error GoTo 0
-        If GroupIndex > 0 Then
+    'Follow the chain of that key until a group has it exactly
+        Do While GroupIndex > 0
             If StrComp(FoundKeys(GroupIndex), Key, vbBinaryCompare) = 0 Then
                 LCR_API_Reconcile_FindGroup = GroupIndex
                 Exit Function
             End If
-        End If
-    'Look through every group for a key that differs only in case
-        For GroupIndex = 1 To GroupCount
-            If StrComp(FoundKeys(GroupIndex), Key, vbBinaryCompare) = 0 Then
-                LCR_API_Reconcile_FindGroup = GroupIndex
-                Exit Function
-            End If
-        Next GroupIndex
+            LastVariant = GroupIndex
+            GroupIndex = NextVariant(GroupIndex)
+        Loop
         LCR_API_Reconcile_FindGroup = 0
 
 End Function
+
+Private Sub LCR_API_Reconcile_SortGroups( _
+    ByRef Keys() As String, _
+    ByRef Sums() As String, _
+    ByVal Count As Long)
+'
+'-------------------------------------------------------------------------------
+'                            SORT THE GROUPS BY KEY
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Sorts Keys from index 1 to Count in code-point order, each sum moving
+'   with its key
+'
+' WHY THIS EXISTS
+'   The report lists its groups in Python's order, and a file whose
+'   categories are not checked can hold as many groups as records
+'
+' INPUTS
+'   Keys
+'     The keys of the groups, from index 1, all different; sorted in place
+'
+'   Sums
+'     The sum of each group, aligned with Keys; moved with them
+'
+'   Count
+'     The number of groups
+'
+' RETURNS
+'   Nothing
+'
+' BEHAVIOR
+'   - Writes once, for each key, a sort key whose binary order is the
+'     code-point order of the key
+'   - Sorts the group numbers with a bottom-up merge sort, merging runs of
+'     1, 2, 4 and more from one array into another and swapping the two
+'     after each pass, comparing the sort keys with StrComp
+'   - Puts the keys and the sums in the order found
+'
+' ERROR POLICY
+'   None
+'
+' DEPENDENCIES
+'   LCR_API_Reconcile_SortKey, LCR_API_Reconcile_SwapIndexes
+'
+' NOTES
+'   About Count log2 Count comparisons, each a single StrComp; the keys
+'   are all different, so the order of equal keys does not arise
+'
+' Author: Daniele Penza
+' Updated: 2026-12-30
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "LCR_API_Reconcile.LCR_API_Reconcile_SortGroups"
+
+    Dim SortKeys()              As String       'The sort key of each group
+    Dim FromOrder()             As Long         'Group numbers being merged
+    Dim ToOrder()               As Long         'Group numbers merged
+    Dim SortedKeys()            As String       'Keys in the order found
+    Dim SortedSums()            As String       'Sums in the order found
+    Dim RunWidth                As Long         'Length of the runs being merged
+    Dim LeftStart               As Long         'First position of the left run
+    Dim LeftEnd                 As Long         'Last position of the left run
+    Dim RightEnd                As Long         'Last position of the right run
+    Dim LeftIndex               As Long         'Next position of the left run
+    Dim RightIndex              As Long         'Next position of the right run
+    Dim Target                  As Long         'Next position written
+
+'-------------------------------------------------------------------------------
+' INITIALIZE
+'-------------------------------------------------------------------------------
+    'One group is already sorted
+        If Count < 2 Then Exit Sub
+    'Write the sort keys and start from the groups in their order
+        ReDim SortKeys(1 To Count)
+        ReDim FromOrder(1 To Count)
+        ReDim ToOrder(1 To Count)
+        For Target = 1 To Count
+            SortKeys(Target) = LCR_API_Reconcile_SortKey(Keys(Target))
+            FromOrder(Target) = Target
+        Next Target
+
+'-------------------------------------------------------------------------------
+' MERGE THE RUNS
+'-------------------------------------------------------------------------------
+    'Double the run length until one run holds every group
+        RunWidth = 1
+        Do While RunWidth < Count
+            For LeftStart = 1 To Count Step 2 * RunWidth
+                LeftEnd = LeftStart + RunWidth - 1
+                If LeftEnd > Count Then LeftEnd = Count
+                RightEnd = LeftStart + 2 * RunWidth - 1
+                If RightEnd > Count Then RightEnd = Count
+                LeftIndex = LeftStart
+                RightIndex = LeftEnd + 1
+                'Take the smaller head of the two runs until both are empty
+                For Target = LeftStart To RightEnd
+                    If RightIndex > RightEnd Then
+                        ToOrder(Target) = FromOrder(LeftIndex)
+                        LeftIndex = LeftIndex + 1
+                    ElseIf LeftIndex > LeftEnd Then
+                        ToOrder(Target) = FromOrder(RightIndex)
+                        RightIndex = RightIndex + 1
+                    ElseIf StrComp(SortKeys(FromOrder(LeftIndex)), SortKeys(FromOrder(RightIndex)), _
+                        vbBinaryCompare) <= 0 Then
+                        ToOrder(Target) = FromOrder(LeftIndex)
+                        LeftIndex = LeftIndex + 1
+                    Else
+                        ToOrder(Target) = FromOrder(RightIndex)
+                        RightIndex = RightIndex + 1
+                    End If
+                Next Target
+            Next LeftStart
+            'The merged runs become the input of the next pass
+            LCR_API_Reconcile_SwapIndexes FromOrder, ToOrder
+            RunWidth = 2 * RunWidth
+        Loop
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Put the keys and the sums in the order found
+        ReDim SortedKeys(1 To Count)
+        ReDim SortedSums(1 To Count)
+        For Target = 1 To Count
+            SortedKeys(Target) = Keys(FromOrder(Target))
+            SortedSums(Target) = Sums(FromOrder(Target))
+        Next Target
+        Keys = SortedKeys
+        Sums = SortedSums
+
+End Sub
+
+Private Function LCR_API_Reconcile_SortKey( _
+    ByRef Key As String) As String
+'
+'-------------------------------------------------------------------------------
+'                        WRITE A KEY IN CODE-POINT ORDER
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Returns Key with its code units moved so that a binary comparison of
+'   two such texts gives the code-point order of the keys
+'
+' RETURNS
+'   Key itself when it holds no unit from U+D800; otherwise Key with each
+'   unit from U+E000 lowered by &H800 and each surrogate raised by &H2000,
+'   so that a character above U+FFFF sorts after every other
+'
+' NOTES
+'   Mirrors LCR_API_Reconcile_CompareCodePoints, which compares two keys
+'   once; this form is written once per key for a sort
+'
+' Author: Daniele Penza
+' Updated: 2026-12-30
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Dim Position        As Long     'Code unit being read
+    Dim Unit            As Long     'Its value
+    Dim Moved           As String   'The key with its units moved
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Move every unit from U+D800 into its place in code-point order
+        Moved = Key
+        For Position = 1 To Len(Key)
+            Unit = AscW(Mid$(Key, Position, 1)) And &HFFFF&
+            If Unit >= &HE000& Then
+                Mid$(Moved, Position, 1) = ChrW$(Unit - &H800&)
+            ElseIf Unit >= &HD800& Then
+                Mid$(Moved, Position, 1) = ChrW$(Unit + &H2000&)
+            End If
+        Next Position
+        LCR_API_Reconcile_SortKey = Moved
+
+End Function
+
+Private Sub LCR_API_Reconcile_SwapIndexes( _
+    ByRef First() As Long, _
+    ByRef Second() As Long)
+'
+'-------------------------------------------------------------------------------
+'                           SWAP TWO LISTS OF NUMBERS
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Exchanges the contents of two arrays of the same bounds
+'
+' Author: Daniele Penza
+' Updated: 2026-12-30
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Dim Held()          As Long     'The first array while it is replaced
+
+'-------------------------------------------------------------------------------
+' SWAP
+'-------------------------------------------------------------------------------
+    'Exchange the arrays through a third
+        Held = First
+        First = Second
+        Second = Held
+
+End Sub
 
 Private Function LCR_API_Reconcile_SumList( _
     ByRef Values() As String, _

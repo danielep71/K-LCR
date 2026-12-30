@@ -27,7 +27,8 @@ Option Private Module
 '   EndRun of TEST_LCR_Harness:
 '     - exact-total: decimal places kept, carries across limbs, no value
 '       and unselected values
-'     - group-totals: groups sorted by key, case kept apart, unselected
+'     - group-totals: groups sorted by key, case kept apart, a chain of
+'       case variants, every merge pass, code-point order, unselected
 '       values left out
 '     - compare-decimal: signs, zeros written in several ways, integer
 '       lengths and decimal places
@@ -58,7 +59,7 @@ Option Private Module
     'assertion added or removed changes them in the same commit
     Private Const SUITE_NAME            As String = "api-reconcile"    'Suite identifier in the log
     Private Const EXPECTED_CASES        As Long = 4                    'Cases of a complete run
-    Private Const EXPECTED_ASSERTIONS   As Long = 17                   'Assertions of a complete run
+    Private Const EXPECTED_ASSERTIONS   As Long = 20                   'Assertions of a complete run
 
 
 '
@@ -246,7 +247,7 @@ Private Sub TEST_LCR_API_Reconcile_CaseGroupTotals()
 '-------------------------------------------------------------------------------
 ' PURPOSE
 '   Totals by group come sorted by key, with keys that differ in case kept
-'   apart. 3 assertions
+'   apart. 6 assertions
 '
 ' WHY THIS EXISTS
 '   The report lists its totals by category in Python's sorted order, and a
@@ -296,6 +297,16 @@ Private Sub TEST_LCR_API_Reconcile_CaseGroupTotals()
     'Keys that differ only in case are two groups, upper case first
         TEST_LCR_Harness.AssertEqualText "case-kept-apart", "2: A=1 a=2", _
             TEST_LCR_API_Reconcile_Groups("1 2", "A a", "11")
+    'Four spellings of one key in a chain, one of them seen twice
+        TEST_LCR_Harness.AssertEqualText "case-variant-chain", "4: AB=5 Ab=2 aB=5 ab=3", _
+            TEST_LCR_API_Reconcile_Groups("1 2 3 4 5", "aB Ab ab aB AB", "11111")
+    'Seven groups in reverse order go through every merge pass
+        TEST_LCR_Harness.AssertEqualText "reverse-order", "7: a=7 b=6 c=5 d=4 e=3 f=2 g=1", _
+            TEST_LCR_API_Reconcile_Groups("1 2 3 4 5 6 7", "g f e d c b a", "1111111")
+    'A character above U+FFFF sorts after U+E000, which sorts after z
+        TEST_LCR_Harness.AssertEqualText "code-point-order", _
+            "3: z=3 " & ChrW$(&HE000&) & "=2 " & ChrW$(&HD83D&) & ChrW$(&HDE00&) & "=1", _
+            TEST_LCR_API_Reconcile_Groups("1 2 3", ChrW$(&HD83D&) & ChrW$(&HDE00&) & " " & ChrW$(&HE000&) & " z", "111")
     'Unselected values make no group
         TEST_LCR_Harness.AssertEqualText "unselected", "1: B=4", _
             TEST_LCR_API_Reconcile_Groups("3 4", "A B", "01")
