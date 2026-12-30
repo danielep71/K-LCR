@@ -143,7 +143,8 @@ See [scope and architecture](docs/REPOSITORY_STRUCTURE.md) and
 | `tests/unit/` | The neutral VBA test harness and its example suite, compiled and run in Excel on 2026-12-11 (#15) |
 | `src/core/`, `src/modules/`, `src/workbook/`, `tests/modules/` | The [prototype workbook](docs/PROTOTYPE.md): its VBA source, its macro-free template and its self-test; not validated |
 | `tests/host/` | The recorder of an Excel run of the harness, run in Excel on 2026-12-11 (#15) |
-| `src/api/`, `src/host/excel/` | Planned API and Excel adapter; not created yet |
+| `src/api/` | The first components of the API (#259): SHA-256 and UTF-8 decoding in plain VBA, with their suites in `tests/unit/`; run in LibreOffice, not yet in Excel |
+| `src/host/excel/` | Planned Excel adapter; not created yet |
 
 The full layout, with the planned paths, is in
 [REPOSITORY_STRUCTURE.md](docs/REPOSITORY_STRUCTURE.md#%EF%B8%8F-repository-layout).
