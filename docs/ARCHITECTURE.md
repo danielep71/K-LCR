@@ -6,8 +6,8 @@
 > **Design, not code.** This document fixes the components that the
 > refactoring of v0.3.0 builds: what the Excel host, the public VBA API and the
 > core each own, how a run travels between them, and the gate that keeps them
-> apart. Only `LCR_API_Sha256` and `LCR_API_Utf8` exist in `src/` so far
-> (#259); the prototype keeps its own layout ([PROTOTYPE.md](PROTOTYPE.md))
+> apart. Only `LCR_API_Sha256`, `LCR_API_Utf8` and `LCR_API_Contract` exist
+> in `src/` so far (#259); the prototype keeps its own layout ([PROTOTYPE.md](PROTOTYPE.md))
 > until #257 moves it. The direction and the
 > boundaries come from [REPOSITORY_STRUCTURE.md](REPOSITORY_STRUCTURE.md); the
 > names, types and contracts from [VBA house style](VBA_HOUSE_STYLE.md).
@@ -72,7 +72,7 @@ for #263.
 | `LCR_API_Utf8` | UTF-8 decoding of a file's bytes, with or without a byte-order mark; an invalid byte or a NUL is `LCR-ENCODING` | `LCR_API_Utf8_DecodeBytes` | — |
 | `LCR_API_Csv` | The CSV grammar of the input contract: records, `;` fields, `"` quoting, LF or CRLF, the header in any column order | `ParseCsv` | `LCR_API_Utf8` |
 | `LCR_API_InputContract` | The checks of the input contract in its documented order: file, field, run and record findings, one finding per field; the number grammar without the Windows locale | `ValidateInput` | `LCR_API_Csv`, `LCR_API_Contract`, `LCR_Core_Types` |
-| `LCR_API_Contract` | Generated from `data-contract.json` and `categories.json`: columns, allowed values, categories with their direction, level and collateral rule, exclusions, finding codes, and the SHA-256 of both files | Read-only accessors | — |
+| `LCR_API_Contract` | Generated from `data-contract.json` and `categories.json`: columns, allowed values, categories with their direction, level and collateral rule, exclusions, finding codes, and the SHA-256 of both files | Read-only accessors such as `LCR_API_Contract_LoadColumns` and `LCR_API_Contract_LoadCategories` | — |
 | `LCR_API_Sha256` | SHA-256 in plain VBA, checked against the FIPS 180-4 test vectors | `LCR_API_Sha256_HashBytes` | — |
 | `LCR_API_Reconcile` | The input totals of the contract: record counts and exact totals by asset category, by flow direction and category, in the representation #262 decides | `ReconcileInput` | `LCR_Core_Types` |
 | `LCR_API_Parameters` | The registry of the parameter sets in the workbook and the selection of one by the run's profile and identifier: `CALC-PARAMETER-SET-PROFILE`, `CALC-PARAMETER-SET-INVALID`, `CALC-ILLUSTRATIVE` (#261) | `SelectParameterSet` | The generated set modules, `LCR_Core_Types` |
@@ -204,8 +204,9 @@ file by a repository tool, with the file's SHA-256 embedded; a gate of
 chose this on 2026-12-29 over a JSON reader in the API: a set is then immutable
 inside the workbook, as the parameter contract requires, and the workbook
 needs no JSON parser. `LCR_API_Contract` is generated in the same way from
-`data-contract.json` and `categories.json`. #261 writes the tool and the gate
-for parameter sets; #259 for the contract module.
+`data-contract.json` and `categories.json`, by `tools/build_contract_vba.py`
+and checked by the `vba-contract-module` gate (#259); #261 writes the tool and
+the gate for parameter sets.
 
 ## 🚦 Error categories
 

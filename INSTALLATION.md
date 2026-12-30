@@ -181,7 +181,7 @@ on a Windows desktop with Windows PowerShell 5.1 and Python 3.13.1, at
 `b9e02f67692e77b84a8049fb60dabe1568ea6748`, the head of the pull request of
 #355 before this record: `pip` installed the lock with `--require-hashes`,
 both archive hashes matched, and `python tools/check.py --ci` passed all 22
-gates. The tool tests took 136 to 146 s there, against 364 s on
+gates (the count then; the gate table of [tools/README.md](tools/README.md) is current). The tool tests took 136 to 146 s there, against 364 s on
 `release/0.3.0` before #355 (16 s on Linux); they start a Git process for
 each temporary repository, which costs more on Windows.
 
