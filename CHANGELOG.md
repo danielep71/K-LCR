@@ -109,6 +109,19 @@ Use only the categories an entry needs.
   the VBA validator implements. Its suite in `tests/unit/` passed in
   LibreOffice; it has not yet been compiled or run in Excel, and nothing calls
   the module yet (#259).
+- Workbook: the input validator in VBA, in `src/api/`. `LCR_API_Csv` parses
+  the contract's CSV grammar, `LCR_API_Reconcile` sums amounts exactly as
+  decimal text, and `LCR_API_InputContract` checks the three files of a run in
+  the documented order and returns every finding, the file digests, the run
+  fingerprint and the reconciliation totals. Numbers are read without the
+  Windows locale: `1.5` is one and a half and `1,5` is an `LCR-TYPE` finding
+  under any regional setting. For 9 fixtures of `tests/contract` and 1,500
+  generated variants, the findings with their messages, the digests, the
+  fingerprint and the totals in LibreOffice equal those of
+  `tools/check_contract.py`. The suites of the three modules in `tests/unit/`
+  passed in LibreOffice; they have not yet been compiled or run in Excel,
+  nothing calls the validator yet, and the time for one million records is
+  still to be measured (#259).
 
 ### Changed
 
