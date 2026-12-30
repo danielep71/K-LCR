@@ -25,8 +25,8 @@ Option Private Module
 ' BEHAVIOR
 '   TEST_LCR_API_Reconcile_RunSuite runs four cases between BeginRun and
 '   EndRun of TEST_LCR_Harness:
-'     - exact-total: decimal places kept, carries across limbs, no value
-'       and unselected values
+'     - exact-total: decimal places kept, values scaled across limbs,
+'       carries across limbs, no value and unselected values
 '     - group-totals: groups sorted by key, case kept apart, a chain of
 '       case variants, every merge pass, code-point order, unselected
 '       values left out
@@ -59,7 +59,7 @@ Option Private Module
     'assertion added or removed changes them in the same commit
     Private Const SUITE_NAME            As String = "api-reconcile"    'Suite identifier in the log
     Private Const EXPECTED_CASES        As Long = 4                    'Cases of a complete run
-    Private Const EXPECTED_ASSERTIONS   As Long = 20                   'Assertions of a complete run
+    Private Const EXPECTED_ASSERTIONS   As Long = 21                   'Assertions of a complete run
 
 
 '
@@ -169,7 +169,7 @@ Private Sub TEST_LCR_API_Reconcile_CaseExactTotal()
 '                              SUM VALUES EXACTLY
 '-------------------------------------------------------------------------------
 ' PURPOSE
-'   Exact totals keep every decimal place and every carry. 5 assertions
+'   Exact totals keep every decimal place and every carry. 6 assertions
 '
 ' WHY THIS EXISTS
 '   A Double would round a total of 15-digit amounts and drop trailing
@@ -217,6 +217,9 @@ Private Sub TEST_LCR_API_Reconcile_CaseExactTotal()
         TEST_LCR_Harness.AssertEqualText "decimal-places", "9250.50", _
             TEST_LCR_API_Reconcile_Total("1250.00 8000.5", "11")
         TEST_LCR_Harness.AssertEqualText "tenths", "0.3", TEST_LCR_API_Reconcile_Total("0.1 0.2", "11")
+    'Values short of the most decimal places by more than a limb
+        TEST_LCR_Harness.AssertEqualText "shift-across-limbs", "8.500000000000000000001", _
+            TEST_LCR_API_Reconcile_Total("0.000000000000000000001 1.5 7", "111")
     'A carry crosses limbs of nine digits
         TEST_LCR_Harness.AssertEqualText "carry", "1000000000000000.000000", _
             TEST_LCR_API_Reconcile_Total("999999999999999 0.999999 0.000001", "111")

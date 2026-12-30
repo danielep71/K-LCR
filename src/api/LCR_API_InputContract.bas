@@ -71,6 +71,7 @@ Option Private Module
     Private Const ASSETS_FILE           As Long = 2             'assets.csv
     Private Const FLOWS_FILE            As Long = 3             'flows.csv
     Private Const INITIAL_FINDINGS      As Long = 64            'Finding slots before the first growth
+    Private Const INITIAL_ROWS          As Long = 16            'Reconciliation slots before the first growth
 
     'The finding codes of the contract
     Private Const CODE_FILE_MISSING     As String = "LCR-FILE-MISSING"      'A file is not there
@@ -318,6 +319,10 @@ Public Function LCR_API_InputContract_ValidateInput( _
         ReDim Records(1 To INITIAL_FINDINGS)
         ReDim Columns(1 To INITIAL_FINDINGS)
         ReDim Messages(1 To INITIAL_FINDINGS)
+        ReDim ReconFiles(1 To INITIAL_ROWS)
+        ReDim ReconItems(1 To INITIAL_ROWS)
+        ReDim ReconGroups(1 To INITIAL_ROWS)
+        ReDim ReconValues(1 To INITIAL_ROWS)
 
 '-------------------------------------------------------------------------------
 ' VALIDATE EACH FILE
@@ -422,6 +427,18 @@ Public Function LCR_API_InputContract_ValidateInput( _
             Erase Records
             Erase Columns
             Erase Messages
+        End If
+    'Trim the rows to their count in the same way
+        If ReconCount > 0 Then
+            ReDim Preserve ReconFiles(1 To ReconCount)
+            ReDim Preserve ReconItems(1 To ReconCount)
+            ReDim Preserve ReconGroups(1 To ReconCount)
+            ReDim Preserve ReconValues(1 To ReconCount)
+        Else
+            Erase ReconFiles
+            Erase ReconItems
+            Erase ReconGroups
+            Erase ReconValues
         End If
     'Compute the fingerprint from the digests
         Fingerprint = LCR_API_InputContract_Fingerprint(FileSha256)
@@ -1933,7 +1950,9 @@ Private Sub LCR_API_InputContract_AmountFinding( _
 '
 ' NOTES
 '   The significant digits are the digits left once the sign, the point
-'   and the leading zeros are taken away: "0.0012" has two, "100" three
+'   and the leading zeros are taken away: "0.0012" has two, "100" three.
+'   The leading zeros are counted, not cut off one by one, so a long run
+'   of them costs one pass
 '
 ' Author: Daniele Penza
 ' Updated: 2026-12-30
@@ -1944,7 +1963,8 @@ Private Sub LCR_API_InputContract_AmountFinding( _
 '-------------------------------------------------------------------------------
     Const PROC_NAME             As String = "LCR_API_InputContract.LCR_API_InputContract_AmountFinding"
 
-    Dim Digits                  As String       'The value without sign, point and leading zeros
+    Dim Digits                  As String       'The value without sign and point
+    Dim FirstSignificant        As Long         'Position of its first digit that is not zero
 
 '-------------------------------------------------------------------------------
 ' CHECK THE AMOUNT
@@ -1962,10 +1982,12 @@ Private Sub LCR_API_InputContract_AmountFinding( _
         End If
         Digits = Replace(Value, "-", vbNullString)
         Digits = Replace(Digits, ".", vbNullString)
-        Do While Left$(Digits, 1) = "0"
-            Digits = Mid$(Digits, 2)
+        FirstSignificant = 1
+        Do While FirstSignificant <= Len(Digits)
+            If Mid$(Digits, FirstSignificant, 1) <> "0" Then Exit Do
+            FirstSignificant = FirstSignificant + 1
         Loop
-        If Len(Digits) > LCR_API_Contract_MaxSignificantDigits() Then
+        If Len(Digits) - FirstSignificant + 1 > LCR_API_Contract_MaxSignificantDigits() Then
             Code = CODE_PRECISION
             Message = LCR_API_InputContract_Repr(Value) & " has more than " & _
                 CStr(LCR_API_Contract_MaxSignificantDigits()) & " significant digits"
@@ -2504,7 +2526,7 @@ Private Function LCR_API_InputContract_Repr( _
     Const PROC_NAME             As String = "LCR_API_InputContract.LCR_API_InputContract_Repr"
 
     Dim QuoteMark               As String       'The quote around the value
-    Dim Quoted                  As String       'The value with its escapes
+    Dim Pieces()                As String       'Each character with its escape
     Dim Position                As Long         'Character being quoted
     Dim Character               As String       'That character
     Dim Unit                    As Long         'Its code unit
@@ -2522,29 +2544,34 @@ Private Function LCR_API_InputContract_Repr( _
 '-------------------------------------------------------------------------------
 ' ESCAPE THE CHARACTERS
 '-------------------------------------------------------------------------------
-    'Write each character, escaping those repr escapes
+    'Write each character, escaping those repr escapes, as one piece
+        If Len(Value) = 0 Then
+            LCR_API_InputContract_Repr = QuoteMark & QuoteMark
+            Exit Function
+        End If
+        ReDim Pieces(1 To Len(Value))
         For Position = 1 To Len(Value)
             Character = Mid$(Value, Position, 1)
             Unit = AscW(Character) And &HFFFF&
             Select Case Unit
                 Case 92
-                    Quoted = Quoted & "\\"
+                    Pieces(Position) = "\\"
                 Case 9
-                    Quoted = Quoted & "\t"
+                    Pieces(Position) = "\t"
                 Case 10
-                    Quoted = Quoted & "\n"
+                    Pieces(Position) = "\n"
                 Case 13
-                    Quoted = Quoted & "\r"
+                    Pieces(Position) = "\r"
                 Case 0 To 31, 127 To 160, 173
-                    Quoted = Quoted & "\x" & LCase$(Right$("0" & Hex$(Unit), 2))
+                    Pieces(Position) = "\x" & LCase$(Right$("0" & Hex$(Unit), 2))
                 Case &H61C&, &H1680&, &H180E&, &H2000& To &H200F&, &H2028& To &H202F&, &H205F& To &H2064&, _
                     &H2066& To &H206F&, &H3000&, &HE000& To &HF8FF&, &HFEFF&, &HFFF9& To &HFFFB&, &HFFFE&, &HFFFF&
-                    Quoted = Quoted & "\u" & LCase$(Right$("000" & Hex$(Unit), 4))
+                    Pieces(Position) = "\u" & LCase$(Right$("000" & Hex$(Unit), 4))
                 Case Else
                     If Character = QuoteMark Then
-                        Quoted = Quoted & "\" & Character
+                        Pieces(Position) = "\" & Character
                     Else
-                        Quoted = Quoted & Character
+                        Pieces(Position) = Character
                     End If
             End Select
         Next Position
@@ -2552,8 +2579,8 @@ Private Function LCR_API_InputContract_Repr( _
 '-------------------------------------------------------------------------------
 ' RETURN VALUE
 '-------------------------------------------------------------------------------
-    'Put the quotes around the escaped value
-        LCR_API_InputContract_Repr = QuoteMark & Quoted & QuoteMark
+    'Join the pieces once and put the quotes around them
+        LCR_API_InputContract_Repr = QuoteMark & Join(Pieces, vbNullString) & QuoteMark
 
 End Function
 
@@ -2984,25 +3011,36 @@ Private Sub LCR_API_InputContract_AddRecon( _
 '                         APPEND ONE RECONCILIATION ROW
 '-------------------------------------------------------------------------------
 ' PURPOSE
-'   Appends one row to the four reconciliation arrays
+'   Appends one row to the four reconciliation arrays, doubling them when
+'   every slot is used
 '
 ' NOTES
-'   The rows are few, at most one per category and direction, so each one
-'   grows the arrays by one
+'   The arrays start with INITIAL_ROWS slots and are trimmed once at the
+'   end of the validation. A run whose categories are not checked can hold
+'   as many groups as records, so the arrays never grow one row at a time
 '
 ' Author: Daniele Penza
 ' Updated: 2026-12-30
 '-------------------------------------------------------------------------------
 
 '-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Dim Capacity        As Long     'Slots in each array
+
+'-------------------------------------------------------------------------------
 ' APPEND THE ROW
 '-------------------------------------------------------------------------------
-    'Grow the arrays by one and store the row
+    'Double the arrays when every slot is used
+        Capacity = UBound(ReconFiles)
+        If ReconCount = Capacity Then
+            ReDim Preserve ReconFiles(1 To 2 * Capacity)
+            ReDim Preserve ReconItems(1 To 2 * Capacity)
+            ReDim Preserve ReconGroups(1 To 2 * Capacity)
+            ReDim Preserve ReconValues(1 To 2 * Capacity)
+        End If
+    'Store the row in the next slot
         ReconCount = ReconCount + 1
-        ReDim Preserve ReconFiles(1 To ReconCount)
-        ReDim Preserve ReconItems(1 To ReconCount)
-        ReDim Preserve ReconGroups(1 To ReconCount)
-        ReDim Preserve ReconValues(1 To ReconCount)
         ReconFiles(ReconCount) = FileName
         ReconItems(ReconCount) = Item
         ReconGroups(ReconCount) = Group

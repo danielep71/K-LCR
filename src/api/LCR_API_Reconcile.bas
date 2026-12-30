@@ -682,9 +682,10 @@ Private Function LCR_API_Reconcile_SumList( _
 ' BEHAVIOR
 '   - Finds the most integer digits and the most decimal places
 '   - Sizes the limbs once, wide enough that no carry is lost
-'   - Adds each value, its decimal places padded with zeros to the most
-'   - Writes the limbs out, puts the point back and removes the leading
-'     zeros of the integer part
+'   - Adds each value from the limb its last digit falls in, so that it
+'     is scaled to the most decimal places without being padded
+'   - Writes the limbs out and joins them once, puts the point back and
+'     removes the leading zeros of the integer part
 '
 ' ERROR POLICY
 '   None of its own
@@ -695,7 +696,9 @@ Private Function LCR_API_Reconcile_SumList( _
 ' NOTES
 '   The width is the most integer digits, plus the most decimal places,
 '   plus the digits of the value count, plus one: a sum of n values below
-'   10^k is below n * 10^k
+'   10^k is below n * 10^k. A value costs its own length, not the width:
+'   one value with many leading zeros after the point, which the contract
+'   allows, does not make every other value of the list as long
 '
 ' Author: Daniele Penza
 ' Updated: 2026-12-30
@@ -715,9 +718,12 @@ Private Function LCR_API_Reconcile_SumList( _
     Dim PointAt                 As Long         'Position of its point; 0 for none
     Dim IntegerDigits           As Long         'Its integer digits
     Dim Decimals                As Long         'Its decimal places
+    Dim Shift                   As Long         'Decimal places it lacks to the most
     Dim LimbIndex               As Long         'Limb being written out
+    Dim Pieces()                As String       'Each limb written out, the highest first
     Dim Digits                  As String       'The sum written out
     Dim IntegerPart             As String       'The integer part of the sum
+    Dim FirstSignificant        As Long         'First digit of the integer part that is not zero
 
 '-------------------------------------------------------------------------------
 ' MEASURE THE VALUES
@@ -749,31 +755,39 @@ Private Function LCR_API_Reconcile_SumList( _
         LimbCount = (MostInteger + MostDecimals + Len(CStr(LastPosition - FirstPosition + 1)) + 1) _
             \ LIMB_DIGITS + 1
         ReDim Limbs(0 To LimbCount - 1)
-    'Add each value as an integer scaled by 10^MostDecimals
+    'Add each value as an integer scaled by 10^MostDecimals: whole limbs of
+    'the scale as a starting limb, the rest as at most eight zeros
         For Position = FirstPosition To LastPosition
             Value = Values(Order(Position))
             PointAt = InStr(1, Value, DECIMAL_POINT, vbBinaryCompare)
             If PointAt = 0 Then
-                Value = Value & String$(MostDecimals, "0")
+                Shift = MostDecimals
             Else
-                Value = Left$(Value, PointAt - 1) & Mid$(Value, PointAt + 1) & _
-                    String$(MostDecimals - (Len(Value) - PointAt), "0")
+                Shift = MostDecimals - (Len(Value) - PointAt)
+                Value = Left$(Value, PointAt - 1) & Mid$(Value, PointAt + 1)
             End If
-            LCR_API_Reconcile_AddDigits Limbs, Value
+            LCR_API_Reconcile_AddDigits Limbs, Value & String$(Shift Mod LIMB_DIGITS, "0"), Shift \ LIMB_DIGITS
         Next Position
 
 '-------------------------------------------------------------------------------
 ' WRITE THE SUM
 '-------------------------------------------------------------------------------
-    'Write the limbs out from the highest, each padded to nine digits
+    'Write the limbs out from the highest, each padded to nine digits, and
+    'join them once
+        ReDim Pieces(0 To LimbCount - 1)
         For LimbIndex = LimbCount - 1 To 0 Step -1
-            Digits = Digits & Right$(LIMB_ZEROS & CStr(Limbs(LimbIndex)), LIMB_DIGITS)
+            Pieces(LimbCount - 1 - LimbIndex) = Right$(LIMB_ZEROS & CStr(Limbs(LimbIndex)), LIMB_DIGITS)
         Next LimbIndex
-    'Split off the decimal places and drop the leading zeros of the rest
+        Digits = Join(Pieces, vbNullString)
+    'Split off the decimal places and drop the leading zeros of the rest,
+    'keeping one digit
         IntegerPart = Left$(Digits, Len(Digits) - MostDecimals)
-        Do While Len(IntegerPart) > 1 And Left$(IntegerPart, 1) = "0"
-            IntegerPart = Mid$(IntegerPart, 2)
+        FirstSignificant = 1
+        Do While FirstSignificant < Len(IntegerPart)
+            If Mid$(IntegerPart, FirstSignificant, 1) <> "0" Then Exit Do
+            FirstSignificant = FirstSignificant + 1
         Loop
+        IntegerPart = Mid$(IntegerPart, FirstSignificant)
 
 '-------------------------------------------------------------------------------
 ' RETURN VALUE
@@ -789,13 +803,15 @@ End Function
 
 Private Sub LCR_API_Reconcile_AddDigits( _
     ByRef Limbs() As Long, _
-    ByRef Digits As String)
+    ByRef Digits As String, _
+    ByVal FirstLimb As Long)
 '
 '-------------------------------------------------------------------------------
 '                            ADD A STRING OF DIGITS
 '-------------------------------------------------------------------------------
 ' PURPOSE
-'   Adds the non-negative integer that Digits writes out to the limbs
+'   Adds the non-negative integer that Digits writes out, times 10^9 to
+'   the power FirstLimb, to the limbs
 '
 ' WHY THIS EXISTS
 '   Each value of a sum is added as an integer scaled to the common number
@@ -809,12 +825,16 @@ Private Sub LCR_API_Reconcile_AddDigits( _
 '   Digits
 '     The integer to add, as decimal digits only. Read only
 '
+'   FirstLimb
+'     The limb its last nine digits are added to; 0 for the lowest
+'
 ' RETURNS
 '   Nothing
 '
 ' BEHAVIOR
 '   Cuts Digits into pieces of nine from the right, adds each piece to its
-'   limb and carries into the next limb while a limb reaches 10^9
+'   limb from FirstLimb up and carries into the next limb while a limb
+'   reaches 10^9
 '
 ' ERROR POLICY
 '   None of its own: a limb beyond the array raises "Subscript out of
@@ -845,6 +865,7 @@ Private Sub LCR_API_Reconcile_AddDigits( _
 ' ADD THE PIECES
 '-------------------------------------------------------------------------------
     'Add each piece of nine digits, the lowest first, then the last carry
+        LimbIndex = FirstLimb
         PieceEnd = Len(Digits)
         Do While PieceEnd > 0 Or Carry > 0
             If PieceEnd > 0 Then
@@ -1031,6 +1052,7 @@ Private Sub LCR_API_Reconcile_SplitNumber( _
     Const PROC_NAME             As String = "LCR_API_Reconcile.LCR_API_Reconcile_SplitNumber"
 
     Dim PointAt                 As Long         'Position of the point; 0 for none
+    Dim Position                As Long         'Digit being looked at
 
 '-------------------------------------------------------------------------------
 ' SPLIT THE NUMBER
@@ -1047,13 +1069,19 @@ Private Sub LCR_API_Reconcile_SplitNumber( _
             IntegerDigits = Left$(Number, PointAt - 1)
             Decimals = Mid$(Number, PointAt + 1)
         End If
-    'Drop the zeros that do not change the value
-        Do While Left$(IntegerDigits, 1) = "0"
-            IntegerDigits = Mid$(IntegerDigits, 2)
+    'Drop the zeros that do not change the value, each run cut off once
+        Position = 1
+        Do While Position <= Len(IntegerDigits)
+            If Mid$(IntegerDigits, Position, 1) <> "0" Then Exit Do
+            Position = Position + 1
         Loop
-        Do While Right$(Decimals, 1) = "0"
-            Decimals = Left$(Decimals, Len(Decimals) - 1)
+        IntegerDigits = Mid$(IntegerDigits, Position)
+        Position = Len(Decimals)
+        Do While Position > 0
+            If Mid$(Decimals, Position, 1) <> "0" Then Exit Do
+            Position = Position - 1
         Loop
+        Decimals = Left$(Decimals, Position)
     'Make every zero positive
         If Len(IntegerDigits) = 0 And Len(Decimals) = 0 Then Negative = False
 
