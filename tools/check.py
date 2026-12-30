@@ -119,6 +119,7 @@ def default_gates() -> list[Gate]:
         Gate("actionlint", "actionlint", ("actionlint", "-no-color")),
         Gate("workflow-invariants", "pyyaml", (python, "tools/check_workflows.py")),
         Gate("data-contract", "python", (python, "tools/check_contract.py", "--check-fixtures")),
+        Gate("vba-contract-module", "python", (python, "tools/build_contract_vba.py", "--check")),
         Gate("parameter-result-contract", "python", (python, "tools/check_parameters.py", "--check-fixtures")),
         Gate("test-cases", "python", (python, "tools/check_test_cases.py")),
         Gate("vba-conditionals", "python", (python, "tools/check_vba_conditionals.py")),

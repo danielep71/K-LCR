@@ -128,7 +128,7 @@ are not claims that those components exist today.
 | tools/ | Portable checks and developer utilities | Present |
 | src/core/ | Host-independent VBA calculations and profile rules | Present: the prototype's `CORE_Config` and `CORE_Engine` (#179) |
 | src/modules/, src/workbook/ | The prototype's worksheet functions, macros, document modules and macro-free template | Present: prototype (#179), kept in its own layout until refactored |
-| src/api/ | Public VBA entry points, validation orchestration and contracts | Present from #259: `LCR_API_Sha256` and `LCR_API_Utf8`, run in LibreOffice only; the rest planned |
+| src/api/ | Public VBA entry points, validation orchestration and contracts | Present from #259: `LCR_API_Sha256`, `LCR_API_Utf8` and the generated `LCR_API_Contract`, run in LibreOffice only; the rest planned |
 | src/host/excel/ | Workbook input/output and user-interface adapters | Planned |
 | tests/contract/, tests/parameters/, tests/cases/, tests/derivations/ | Synthetic contract fixtures, parameter and result examples, registered test cases and their derivation scripts | Present |
 | tests/modules/ | The prototype's self-test, `TEST_Engine` | Present: prototype (#179) |
