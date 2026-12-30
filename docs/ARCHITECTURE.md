@@ -6,8 +6,9 @@
 > **Design, not code.** This document fixes the components that the
 > refactoring of v0.3.0 builds: what the Excel host, the public VBA API and the
 > core each own, how a run travels between them, and the gate that keeps them
-> apart. Only `LCR_API_Sha256`, `LCR_API_Utf8` and `LCR_API_Contract` exist
-> in `src/` so far (#259); the prototype keeps its own layout ([PROTOTYPE.md](PROTOTYPE.md))
+> apart. Only `LCR_API_Sha256`, `LCR_API_Utf8`, `LCR_API_Contract`,
+> `LCR_API_Csv`, `LCR_API_Reconcile` and `LCR_API_InputContract` exist in
+> `src/` so far (#259); the prototype keeps its own layout ([PROTOTYPE.md](PROTOTYPE.md))
 > until #257 moves it. The direction and the
 > boundaries come from [REPOSITORY_STRUCTURE.md](REPOSITORY_STRUCTURE.md); the
 > names, types and contracts from [VBA house style](VBA_HOUSE_STYLE.md).
@@ -70,11 +71,11 @@ for #263.
 | `LCR_API_Run` | The entry points; one run from bytes to result: fingerprint, parsing, validation, explicit identity, parameter selection, calculation, lineage | `ValidateRunLCR`, `CalculateRunLCR` | The API components below, `LCR_Core_EU_Calculation` |
 | `LCR_API_Errors` | The API's error numbers, and the mapping of any error raised inside a run to `CALC-INTERNAL` with a sanitized description | Error constants; `InternalFailure` | `LCR_Core_Types`, `LCR_Core_Diagnostics` |
 | `LCR_API_Utf8` | UTF-8 decoding of a file's bytes, with or without a byte-order mark; an invalid byte or a NUL is `LCR-ENCODING` | `LCR_API_Utf8_DecodeBytes` | — |
-| `LCR_API_Csv` | The CSV grammar of the input contract: records, `;` fields, `"` quoting, LF or CRLF, the header in any column order | `ParseCsv` | `LCR_API_Utf8` |
-| `LCR_API_InputContract` | The checks of the input contract in its documented order: file, field, run and record findings, one finding per field; the number grammar without the Windows locale | `ValidateInput` | `LCR_API_Csv`, `LCR_API_Contract`, `LCR_Core_Types` |
+| `LCR_API_Csv` | The CSV grammar of the input contract: records, `;` fields, `"` quoting, LF or CRLF; each record with its physical line, and the syntax problems of the reference validator | `LCR_API_Csv_ParseText` | — |
+| `LCR_API_InputContract` | The checks of the input contract in its documented order: file, field, run and record findings, one finding per field; the number grammar without the Windows locale; the file digests, the run fingerprint and the reconciliation rows | `LCR_API_InputContract_ValidateInput`, `LCR_API_InputContract_CheckValue`, `LCR_API_InputContract_Fingerprint` | `LCR_API_Utf8`, `LCR_API_Csv`, `LCR_API_Contract`, `LCR_API_Sha256`, `LCR_API_Reconcile` |
 | `LCR_API_Contract` | Generated from `data-contract.json` and `categories.json`: columns, allowed values, categories with their direction, level and collateral rule, exclusions, finding codes, and the SHA-256 of both files | Read-only accessors such as `LCR_API_Contract_LoadColumns` and `LCR_API_Contract_LoadCategories` | — |
 | `LCR_API_Sha256` | SHA-256 in plain VBA, checked against the FIPS 180-4 test vectors | `LCR_API_Sha256_HashBytes` | — |
-| `LCR_API_Reconcile` | The input totals of the contract: record counts and exact totals by asset category, by flow direction and category, in the representation #262 decides | `ReconcileInput` | `LCR_Core_Types` |
+| `LCR_API_Reconcile` | The exact input totals of the contract, overall and by group, as decimal text summed digit by digit; groups in code-point order, as Python sorts them; the comparison of decimal numbers without the Windows locale | `LCR_API_Reconcile_ExactTotal`, `LCR_API_Reconcile_GroupTotals`, `LCR_API_Reconcile_CompareDecimal`, `LCR_API_Reconcile_CompareCodePoints` | — |
 | `LCR_API_Parameters` | The registry of the parameter sets in the workbook and the selection of one by the run's profile and identifier: `CALC-PARAMETER-SET-PROFILE`, `CALC-PARAMETER-SET-INVALID`, `CALC-ILLUSTRATIVE` (#261) | `SelectParameterSet` | The generated set modules, `LCR_Core_Types` |
 | `LCR_API_PS_<set>` | One generated module per parameter set, named after its identifier within VBA's 31-character limit, with the revision that #261 adds: every factor and limit with its source and locator, the status and the SHA-256 of the JSON it was generated from | Read-only accessors | — |
 
@@ -146,6 +147,15 @@ class modules with one object per record, because one million objects per file
 cost far more memory and creation time than a few arrays, and because arrays
 need no Excel to build or to test.
 
+The input components do not build these records yet. `LCR_API_Csv`,
+`LCR_API_Reconcile` and `LCR_API_InputContract` pass their results as
+parallel arrays by reference, numbered from 1, with their counts, and declare
+no `Type`. LibreOffice, which runs the unit suites in CI, cannot use a
+`Public Type` declared in another module: the call fails with error 91, as I
+found on 2026-12-30 under #259. Whether the request and the result keep
+`Type` records, which then only Excel could test, or pass parallel arrays in
+the same way is decided by #257.
+
 | Record | Fields (VBA type) |
 | --- | --- |
 | Run | Each `run.csv` column as one scalar: `String` for identifiers and codes, `Long` for the register version, `Date` for the reporting date |
@@ -155,7 +165,9 @@ need no Excel to build or to test.
 
 - **Amounts.** `MarketValue`, `Amount` and the figures are `Double`, as the
   house style requires for calculation amounts, unless the numerical policy of
-  #262 decides another representation for the exact input totals.
+  #262 decides otherwise. The input totals of the reconciliation are exact:
+  `LCR_API_Reconcile` sums the values as decimal text, as the reference
+  validator sums them with `Decimal`.
 - **Keys.** Identifiers are checked for duplicates with a `Collection`, whose
   keys compare case-insensitively as the contract asks; a duplicate key is
   caught on the one `Add` statement that raises it. No `Scripting.Dictionary`
