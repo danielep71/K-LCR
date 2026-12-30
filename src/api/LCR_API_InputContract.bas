@@ -72,6 +72,7 @@ Option Private Module
     Private Const FLOWS_FILE            As Long = 3             'flows.csv
     Private Const INITIAL_FINDINGS      As Long = 64            'Finding slots before the first growth
     Private Const INITIAL_ROWS          As Long = 16            'Reconciliation slots before the first growth
+    Private Const NAME_KEY_PREFIX       As String = "k"         'Prefix of a header name as a Collection key
 
     'The finding codes of the contract
     Private Const CODE_FILE_MISSING     As String = "LCR-FILE-MISSING"      'A file is not there
@@ -769,11 +770,12 @@ Private Function LCR_API_InputContract_CheckHeader( _
 '   None of its own
 '
 ' DEPENDENCIES
-'   LCR_API_InputContract_AddFinding
+'   LCR_API_InputContract_AddFinding, LCR_API_InputContract_FindName
 '
 ' NOTES
 '   Names are compared exactly, case included, as in header_findings of
-'   the reference validator
+'   the reference validator. The first position of each name is indexed
+'   once, so the time grows with the header's length, not its square
 '
 ' Author: Daniele Penza
 ' Updated: 2026-12-30
@@ -788,11 +790,14 @@ Private Function LCR_API_InputContract_CheckHeader( _
     Dim HeaderCount             As Long         'Names in the header
     Dim FindingsBefore          As Long         'Findings before the header check
     Dim Position                As Long         'Header name being checked, from 0
-    Dim Earlier                 As Long         'Earlier header name compared with it
     Dim ColumnIndex             As Long         'Contract column being looked for
-    Dim Repeated                As Boolean      'The name appeared earlier in the header
     Dim Known                   As Boolean      'The name is a contract column
     Dim HeaderName              As String       'The header name being checked
+    Dim Lookup                  As Collection   'First position + 1 of each name, case ignored
+    Dim NextSame()              As Long         'Next first position + 1 of a name differing only in case
+    Dim Repeated()              As Boolean      'Whether each name appeared earlier in the header
+    Dim Found                   As Long         'First position + 1 of a name; 0 when not seen
+    Dim LastSame                As Long         'Last position + 1 chained to a name; 0 when new
 
 '-------------------------------------------------------------------------------
 ' CHECK THE FORM
@@ -820,28 +825,29 @@ Private Function LCR_API_InputContract_CheckHeader( _
 '-------------------------------------------------------------------------------
 ' CHECK THE NAMES
 '-------------------------------------------------------------------------------
-    'Report each repeat of a header name
+    'Report each repeat of a header name, indexing the first of each name
         FindingsBefore = FindingCount
-        For Position = 1 To HeaderCount - 1
+        Set Lookup = New Collection
+        ReDim NextSame(1 To HeaderCount)
+        ReDim Repeated(0 To HeaderCount - 1)
+        For Position = 0 To HeaderCount - 1
             HeaderName = Fields(HeaderStart + Position)
-            For Earlier = 0 To Position - 1
-                If StrComp(Fields(HeaderStart + Earlier), HeaderName, vbBinaryCompare) = 0 Then
-                    LCR_API_InputContract_AddFinding FindingCount, Codes, Files, Lines, Records, Columns, _
-                        Messages, CODE_HEADER_DUPLICATE, FileName, 1, 0, HeaderName, HeaderName & " appears twice"
-                    Exit For
-                End If
-            Next Earlier
+            Found = LCR_API_InputContract_FindName(Lookup, Fields, HeaderStart, NextSame, HeaderName, LastSame)
+            If Found > 0 Then
+                Repeated(Position) = True
+                LCR_API_InputContract_AddFinding FindingCount, Codes, Files, Lines, Records, Columns, _
+                    Messages, CODE_HEADER_DUPLICATE, FileName, 1, 0, HeaderName, HeaderName & " appears twice"
+            ElseIf LastSame = 0 Then
+                Lookup.Add Position + 1, NAME_KEY_PREFIX & HeaderName
+            Else
+                NextSame(LastSame) = Position + 1
+            End If
         Next Position
     'Report each contract column that is absent, and map the others
         ReDim Offsets(1 To ColumnCount)
         For ColumnIndex = 1 To ColumnCount
-            Offsets(ColumnIndex) = -1
-            For Position = 0 To HeaderCount - 1
-                If StrComp(Fields(HeaderStart + Position), Names(ColumnIndex), vbBinaryCompare) = 0 Then
-                    Offsets(ColumnIndex) = Position
-                    Exit For
-                End If
-            Next Position
+            Offsets(ColumnIndex) = LCR_API_InputContract_FindName(Lookup, Fields, HeaderStart, NextSame, _
+                Names(ColumnIndex), LastSame) - 1
             If Offsets(ColumnIndex) < 0 Then
                 LCR_API_InputContract_AddFinding FindingCount, Codes, Files, Lines, Records, Columns, Messages, _
                     CODE_HEADER_MISSING, FileName, 1, 0, Names(ColumnIndex), Names(ColumnIndex) & " is missing"
@@ -849,15 +855,8 @@ Private Function LCR_API_InputContract_CheckHeader( _
         Next ColumnIndex
     'Report once each header name that is not a contract column
         For Position = 0 To HeaderCount - 1
-            HeaderName = Fields(HeaderStart + Position)
-            Repeated = False
-            For Earlier = 0 To Position - 1
-                If StrComp(Fields(HeaderStart + Earlier), HeaderName, vbBinaryCompare) = 0 Then
-                    Repeated = True
-                    Exit For
-                End If
-            Next Earlier
-            If Not Repeated Then
+            If Not Repeated(Position) Then
+                HeaderName = Fields(HeaderStart + Position)
                 Known = False
                 For ColumnIndex = 1 To ColumnCount
                     If StrComp(Names(ColumnIndex), HeaderName, vbBinaryCompare) = 0 Then
@@ -873,11 +872,109 @@ Private Function LCR_API_InputContract_CheckHeader( _
             End If
         Next Position
 
+    'The header is valid when it gave no finding
+        LCR_API_InputContract_CheckHeader = (FindingCount = FindingsBefore)
+
+'-------------------------------------------------------------------------------
+' EXIT PROCEDURE
+'-------------------------------------------------------------------------------
+    'Release the index of the names
+        Set Lookup = Nothing
+        Exit Function
+
+End Function
+
+Private Function LCR_API_InputContract_FindName( _
+    ByVal Lookup As Collection, _
+    ByRef Fields() As String, _
+    ByVal HeaderStart As Long, _
+    ByRef NextSame() As Long, _
+    ByVal HeaderName As String, _
+    ByRef LastSame As Long) As Long
+'
+'-------------------------------------------------------------------------------
+'                        FIND A NAME IN THE HEADER INDEX
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Returns the first position + 1 of the header name that equals
+'   HeaderName exactly, among the names indexed so far
+'
+' WHY THIS EXISTS
+'   A header can hold any number of names; comparing each with every
+'   earlier one would take time quadratic in their number. A Collection
+'   finds a name at once but ignores case, while header names are compared
+'   exactly
+'
+' INPUTS
+'   Lookup
+'     The first position + 1 of each name, keyed by NAME_KEY_PREFIX and the
+'     name, compared as the Collection compares keys, without regard to case
+'
+'   Fields
+'     The fields of the file; the header names start at HeaderStart. Read
+'     only
+'
+'   HeaderStart
+'     The index in Fields of the first header name
+'
+'   NextSame
+'     For each first position + 1, the next first position + 1 whose name
+'     the Collection takes for the same key; 0 for the last. Read only
+'
+'   HeaderName
+'     The name to find
+'
+'   LastSame
+'     Output: when no indexed name equals HeaderName exactly, the last
+'     position + 1 of the chain the Collection returns, to which a new name
+'     is chained; 0 when the Collection has no such key
+'
+' RETURNS
+'   The first position + 1 of the name; 0 when it has not been indexed
+'
+' BEHAVIOR
+'   Asks the Collection for the first name of the key; returns 0 at once
+'   when it has none, otherwise follows the chain, comparing each name
+'   exactly
+'
+' ERROR POLICY
+'   The error of a missing key is suppressed and means "not indexed"
+'
+' DEPENDENCIES
+'   None
+'
+' NOTES
+'   The prefix keeps an empty name a valid Collection key
+'
+' Author: Daniele Penza
+' Updated: 2026-12-30
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "LCR_API_InputContract.LCR_API_InputContract_FindName"
+
+    Dim Probe                   As Long         'Position + 1 being compared
+
 '-------------------------------------------------------------------------------
 ' RETURN VALUE
 '-------------------------------------------------------------------------------
-    'The header is valid when it gave no finding
-        LCR_API_InputContract_CheckHeader = (FindingCount = FindingsBefore)
+    'Ask the Collection, a missing key leaving the position at 0
+        LastSame = 0
+        On Error Resume Next
+        Probe = Lookup(NAME_KEY_PREFIX & HeaderName)
+        On Error GoTo 0
+    'Follow the chain of that key until a name equals HeaderName exactly
+        Do While Probe > 0
+            If StrComp(Fields(HeaderStart + Probe - 1), HeaderName, vbBinaryCompare) = 0 Then
+                LCR_API_InputContract_FindName = Probe
+                Exit Function
+            End If
+            LastSame = Probe
+            Probe = NextSame(Probe)
+        Loop
+        LCR_API_InputContract_FindName = 0
 
 End Function
 

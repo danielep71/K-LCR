@@ -28,8 +28,9 @@ Option Private Module
 '   and EndRun of TEST_LCR_Harness:
 '     - value-checks: amounts, dates, integers, identifiers, codes,
 '       currencies, texts and allowed values, and the message of "1,5"
-'     - structure: missing files, encoding, syntax, header, delimiter,
-'       empty file and field count, and the fingerprint of no file
+'     - structure: missing files, encoding, syntax, header names with
+'       their case and empty names, delimiter, empty file and field count,
+'       and the fingerprint of no file
 '     - valid-run: the files of tests/contract/eu-valid, with no finding,
 '       their fingerprint and their reconciliation
 '     - rules: the files of tests/contract/invalid-categories, the run
@@ -64,7 +65,7 @@ Option Private Module
     'assertion added or removed changes them in the same commit
     Private Const SUITE_NAME            As String = "api-input-contract"   'Suite identifier in the log
     Private Const EXPECTED_CASES        As Long = 4                        'Cases of a complete run
-    Private Const EXPECTED_ASSERTIONS   As Long = 18                       'Assertions of a complete run
+    Private Const EXPECTED_ASSERTIONS   As Long = 19                       'Assertions of a complete run
 
     'A file text that stands for a file not in the folder
     Private Const MISSING               As String = "<missing>"            'Marker of a missing file
@@ -293,7 +294,7 @@ Private Sub TEST_LCR_API_InputContract_CaseStructure()
 '-------------------------------------------------------------------------------
 ' PURPOSE
 '   Files that are missing, not UTF-8, not CSV or without the contract's
-'   header get their structural findings. 5 assertions
+'   header get their structural findings. 6 assertions
 '
 ' WHY THIS EXISTS
 '   A file that fails a structural check is not read further; the other
@@ -360,6 +361,13 @@ Private Sub TEST_LCR_API_InputContract_CaseStructure()
             "LCR-HEADER-MISSING assets/1/0/market_value; LCR-HEADER-MISSING assets/1/0/original_currency; " & _
             "LCR-HEADER-MISSING assets/1/0/requirements_met", _
             TEST_LCR_API_InputContract_Validate(EuRun, "asset_id;category;asset_id;colour" & vbLf, _
+            FLOWS_HEADER & vbLf, Fingerprint, Totals)
+    'Names that differ only in case are different names; two empty names are a repeat
+        TEST_LCR_Harness.AssertEqualText "header-case-and-empty", _
+            "LCR-HEADER-DUPLICATE assets/1/0/; LCR-HEADER-UNKNOWN assets/1/0/; " & _
+            "LCR-HEADER-UNKNOWN assets/1/0/CATEGORY; LCR-HEADER-DUPLICATE assets/1/0/Category; " & _
+            "LCR-HEADER-UNKNOWN assets/1/0/Category", _
+            TEST_LCR_API_InputContract_Validate(EuRun, ASSETS_HEADER & ";Category;CATEGORY;Category;;" & vbLf, _
             FLOWS_HEADER & vbLf, Fingerprint, Totals)
     'A record with an extra field, a header split by commas, an empty file
         TEST_LCR_Harness.AssertEqualText "count-delimiter-empty", _
