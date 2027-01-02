@@ -598,18 +598,24 @@ BUTTONS = {
     "Results": [("Run LCR", "RunLCR"), ("Clear outputs", "ClearOutputs"), ("Self-test", "RunSelfTest")],
 }
 BUTTON_COL = {"HQLA": 4, "Outflows": 4, "Inflows": 4, "Results": 3}
+BUTTON_W, BUTTON_H, BUTTON_GAP, BUTTON_X, BUTTON_ROW_PT = 128, 26, 12, 8, 37
+NAVY, LIGHT_BLUE = "1F3864", "DDEBF7"
+# The commands that neither run nor validate: light blue with navy text, the others navy with white text.
+SECONDARY = ("ClearOutputs", "RunSelfTest")
 
 
 def shape(sid: int, nm: str, x: int, y: int, w: int, h: int, fill_rgb: str | None, text: str = "",
           color: str = "", bold: bool = False, size: int = 900, link: str | None = None, tip: str = "",
           anchor: str = "ctr", inset: int = 0, spacing: int = 0, macro: str = "", line: str | None = None,
-          align: str = "l") -> str:
+          align: str = "l", rounded: bool = False) -> str:
     click = ""
     if link:
         click = '<a:hlinkClick xmlns:r="%s" r:id="%s" tooltip="%s"/>' % (NS_R, link, escape(tip, {'"': "&quot;"}))
     fill_xml = '<a:solidFill><a:srgbClr val="%s"/></a:solidFill>' % fill_rgb if fill_rgb else "<a:noFill/>"
     line_xml = ('<a:ln w="9525"><a:solidFill><a:srgbClr val="%s"/></a:solidFill></a:ln>' % line
                 if line else "<a:ln><a:noFill/></a:ln>")
+    geometry = ('prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 28000"/></a:avLst>' if rounded
+                else 'prst="rect"><a:avLst/>')
     body = ""
     if text:
         run = ('<a:rPr lang="en-GB" sz="%d" b="%d"%s><a:solidFill><a:srgbClr val="%s"/></a:solidFill>'
@@ -621,8 +627,8 @@ def shape(sid: int, nm: str, x: int, y: int, w: int, h: int, fill_rgb: str | Non
                     inset * PX, 2 * PX if anchor == "b" else 0, anchor, align, run, escape(text))
     return ('<xdr:sp macro="%s" textlink=""><xdr:nvSpPr><xdr:cNvPr id="%d" name="%s">%s</xdr:cNvPr>'
             '<xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>'
-            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>%s%s</xdr:spPr>%s</xdr:sp>') % (
-                escape(macro, {'"': "&quot;"}), sid, nm, click, x, y, w, h, fill_xml, line_xml, body)
+            '<a:prstGeom %s</a:prstGeom>%s%s</xdr:spPr>%s</xdr:sp>') % (
+                escape(macro, {'"': "&quot;"}), sid, nm, click, x, y, w, h, geometry, fill_xml, line_xml, body)
 
 
 def strip_colour(rgb: str) -> str:
@@ -657,16 +663,25 @@ def nav_group(gname: str, block: Sequence[tuple[str, list[str]]], sheet: str, id
             '<xdr:clientData fPrintsWithSheet="0"/></xdr:oneCellAnchor>') % (x0, row, BAR_W * PX, height, xml)
 
 
-def button_anchor(ids: Iterator[int], label: str, macro: str, col: int, offset_px: int, row3_pt: float) -> str:
-    w, h = 128, 24
-    row_px = row3_pt * 96 / 72
-    y_off = int(max(0, (row_px - h) / 2)) * PX
-    sp = shape(next(ids), "Btn_" + macro, 0, 0, w * PX, h * PX, "F2F2F2", label, "000000", False, 1000,
-               anchor="ctr", macro="[0]!" + macro, line="ADADAD", align="ctr")
+def button_group(ids: Iterator[int], buttons: Sequence[tuple[str, str]], col: int) -> str:
+    """The buttons of a sheet as one group in row 3. The group has one anchor: Excel stops an offset at the edge
+    of its anchor column, so buttons anchored one by one to the same column cover each other (#385)."""
+    width = len(buttons) * (BUTTON_W + BUTTON_GAP) - BUTTON_GAP
+    y_off = int((BUTTON_ROW_PT * 96 / 72 - BUTTON_H) / 2) * PX
+    group_id = next(ids)
+    shapes = []
+    for i, (label, macro) in enumerate(buttons):
+        fill_rgb, color = (LIGHT_BLUE, NAVY) if macro in SECONDARY else (NAVY, "FFFFFF")
+        shapes.append(shape(next(ids), "Btn_" + macro, i * (BUTTON_W + BUTTON_GAP) * PX, 0, BUTTON_W * PX,
+                            BUTTON_H * PX, fill_rgb, label, color, True, 1100, anchor="ctr", macro="[0]!" + macro,
+                            line=NAVY, align="ctr", rounded=True))
+    size = 'cx="%d" cy="%d"' % (width * PX, BUTTON_H * PX)
     return ('<xdr:oneCellAnchor><xdr:from><xdr:col>%d</xdr:col><xdr:colOff>%d</xdr:colOff><xdr:row>2</xdr:row>'
-            '<xdr:rowOff>%d</xdr:rowOff></xdr:from><xdr:ext cx="%d" cy="%d"/>%s'
-            '<xdr:clientData fPrintsWithSheet="0"/></xdr:oneCellAnchor>') % (
-                col, offset_px * PX, y_off, w * PX, h * PX, sp)
+            '<xdr:rowOff>%d</xdr:rowOff></xdr:from><xdr:ext %s/><xdr:grpSp><xdr:nvGrpSpPr>'
+            '<xdr:cNvPr id="%d" name="Buttons" descr="Commands"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr>'
+            '<a:xfrm><a:off x="0" y="0"/><a:ext %s/><a:chOff x="0" y="0"/><a:chExt %s/></a:xfrm></xdr:grpSpPr>%s'
+            '</xdr:grpSp><xdr:clientData fPrintsWithSheet="0"/></xdr:oneCellAnchor>') % (
+                col, BUTTON_X * PX, y_off, size, group_id, size, size, "".join(shapes))
 
 
 RELS_EMPTY = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.'
@@ -706,8 +721,8 @@ def drawing_xml(sheet: str, frozen_row: int) -> tuple[str, str]:
     anchors = [nav_group("NavBarTop", [NAV_SECTIONS[1]], sheet, ids, links, tabs, tips, 0),
                nav_group("NavBar", NAV_SECTIONS[2:] + [NAV_SECTIONS[0]], sheet, ids, links, tabs, tips,
                          frozen_row)]
-    for i, (label, macro) in enumerate(BUTTONS.get(sheet, [])):
-        anchors.append(button_anchor(ids, label, macro, BUTTON_COL[sheet], 8 + i * 140, 37))
+    if sheet in BUTTONS:
+        anchors.append(button_group(ids, BUTTONS[sheet], BUTTON_COL[sheet]))
     drawing = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.'
                'openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/'
                'drawingml/2006/main">%s</xdr:wsDr>') % "".join(anchors)

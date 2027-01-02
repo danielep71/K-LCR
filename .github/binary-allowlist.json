@@ -14,7 +14,7 @@
       "reason": "1200 x 848 px preview of docs/assets/LCR-at-a-glance-A1.pdf shown in the README (#354); no text chunks; see docs/assets/README.md"
     },
     "src/workbook/LCR_Template.xlsx": {
-      "sha256": "8cba761a8f8d9e8693e2b820ee48aacb5d3c7f88bc4868d105548c4c04ced88e",
+      "sha256": "0f722a9f8bee19b53c0636f3c9c70066f9686f12b958c7096fc7e6762bf052ac",
       "reason": "Macro-free template of the prototype workbook (#179): no vbaProject, no sensitivity label, no author or dates; input sheets in the columns of the input contract with the synthetic run eu-valid (#259); rebuilt by tools/build_template.py (#180), which writes the same bytes on every run and whose test compares every part with this file; see docs/PROTOTYPE.md"
     }
   }
