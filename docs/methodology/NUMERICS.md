@@ -126,16 +126,23 @@ them with exact decimals. Its factor and limits are illustrative.
 
 `tests/host/TEST_LCR_Numerics.bas` sums 1,000,000 synthetic weighted amounts
 with each option, in record order and reversed, and
-`tools/Run-KLCR-NumericsMeasure.ps1` runs it in Excel.
-The Excel run is not recorded yet; its record will be in #262.
+`tools/Run-KLCR-NumericsMeasure.ps1` runs it in Excel. I ran it on 2027-01-02
+at commit `3695966`, in Excel 16.0 (build 20625), 64-bit, on Windows 11 with a
+decimal comma; the log is in #262. The exact sum is 19,576,698,972,866.229.
 
-With 20,000 of the same records in LibreOffice, and in an independent Python
-computation that gives the same sums digit for digit:
+| Option | Error of the sum, in record order and reversed | Same sum reversed | `sum / reversed sum` reaches 1 both ways | Seconds |
+| --- | --- | --- | --- | --- |
+| `Double` in record order | −1.131 and −1.081 | No | No | 0.02 |
+| `Double` sorted by value | +0.048 | Yes | Yes | 0.9 to 1.1 |
+| `Double` with a compensated sum | +0.0015 | Yes, for these records | Yes | 0.05 to 0.06 |
+| `Decimal` by record | 0 | Yes | Yes | 0.3 |
+| Exact totals by factor, then `Double` | +0.0015 | Yes, by construction | Yes | 6.1 to 7.0 |
+| Exact totals by factor, then `Decimal` (this policy) | 0 | Yes, by construction | Yes | 1.9 |
 
-| Option | Reversed records give the same sum | `sum / reversed sum` reaches 1 both ways |
-| --- | --- | --- |
-| `Double` in record order | No | No |
-| `Double` sorted by value | Yes | Yes |
-| `Double` with a compensated sum | Yes, for these records | Yes |
-| Exact totals by factor, then `Double` | Yes, by construction | Yes |
-| `Decimal`, by record or on the exact totals | Not run: no `CDec` | Not run |
+An independent Python computation gives the same sums digit for digit.
+Each time is for one pass over the records (the two fastest options are timed
+over ten passes), not for a run of the calculation.
+
+In the same run `Round` on a `Decimal` gave 0.12 for 0.125, half-even, as it
+does on a `Double`; the half-up rule of this policy gave 0.13 for 0.125, 0.14
+for 0.135 and 1.01 for 1.005.
