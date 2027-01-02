@@ -159,6 +159,11 @@ Use only the categories an entry needs.
   unattended forms of **Validate inputs**, **Run LCR** and **Validate folder**,
   called in the same workbook, gave the reference's outcomes and fingerprints;
   **Clear outputs** and the folder dialog have not been run in Excel (#259).
+- Tooling: `tools/Run-KLCR-NumericsMeasure.ps1` measures in Excel, with
+  `tests/host/TEST_LCR_Numerics.bas`, how each candidate arithmetic sums
+  1,000,000 weighted synthetic amounts: whether reversing the records changes
+  the sum, whether a ratio that is 1 stays 1, and the time. It prepares my
+  decision on the numerical policy and validates no calculation (#262).
 
 ### Changed
 
