@@ -583,8 +583,8 @@ Private Function TEST_LCR_Numerics_MeasureTies() As String
 '   The line, ending in an error when the host has no Decimal
 '
 ' BEHAVIOR
-'   Rounds 0.125, 0.135 and 1.005 to two places, each as Double and as
-'   Decimal, and divides 2 by 3 in Decimal
+'   Rounds 0.125, 0.135 and 1.005 to two places with Round, as Double and as
+'   Decimal, then half-up in Decimal, and divides 2 by 3 in Decimal
 '
 ' ERROR POLICY
 '   The error of a Decimal conversion is written on the line
@@ -625,6 +625,11 @@ Private Function TEST_LCR_Numerics_MeasureTies() As String
         For Each Tie In Array("0.125", "0.135", "1.005")
             Line = Line & "; decimal_" & Tie & "=" & _
                 TEST_LCR_Numerics_NumberText(Round(TEST_LCR_Numerics_DecimalOf(CStr(Tie)), 2))
+        Next Tie
+    'Round each tie half-up, as the policy asks
+        For Each Tie In Array("0.125", "0.135", "1.005")
+            Line = Line & "; half_up_" & Tie & "=" & TEST_LCR_Numerics_NumberText( _
+                Int(TEST_LCR_Numerics_DecimalOf(CStr(Tie)) * CDec(100) + CDec(0.5)) / CDec(100))
         Next Tie
     'Write the digits of a quotient that does not end
         Line = Line & "; decimal_2/3=" & TEST_LCR_Numerics_NumberText(CDec(2) / CDec(3))

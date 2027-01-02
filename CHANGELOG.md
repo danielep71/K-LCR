@@ -164,6 +164,14 @@ Use only the categories an entry needs.
   1,000,000 weighted synthetic amounts: whether reversing the records changes
   the sum, whether a ratio that is 1 stays 1, and the time. It prepares my
   decision on the numerical policy and validates no calculation (#262).
+- Documentation: `docs/methodology/NUMERICS.md` states my numerical policy of
+  2027-01-02: amounts summed exactly as decimal text by group, `Decimal` for
+  the arithmetic that follows, thresholds compared on unrounded figures,
+  reported figures rounded once, half-up, to 2 decimal places and the ratio to
+  6, and no tolerance. It replaces the default tolerances of `TEST_CASES.md`
+  and settles the check tolerance of PD-13. The case
+  `illustrative-eu-numerics` holds its ties and boundaries. No VBA applies the
+  policy yet (#262).
 
 ### Changed
 

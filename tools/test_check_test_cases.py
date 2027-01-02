@@ -46,7 +46,7 @@ class RepositoryTests(unittest.TestCase):
     def test_registered_cases_pass_and_counts_are_reported(self) -> None:
         summary = ctc.check_all(ROOT)
         self.assertEqual(summary.findings, [])
-        self.assertEqual((summary.cases, summary.executed, summary.registered_only), (2, 6, 2))
+        self.assertEqual((summary.cases, summary.executed, summary.registered_only), (3, 22, 2))
 
 
 class ComparisonTests(unittest.TestCase):

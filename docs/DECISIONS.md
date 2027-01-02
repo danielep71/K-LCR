@@ -76,10 +76,22 @@ themselves; the issue named in each row carries it out.
 | --- | --- | --- | --- |
 | PD-02 | The net liquidity outflow is calculated in the form that A06 leaves: total outflows less the lesser of total inflows and the inflow cap of `SRC-02` Art. 33(1) times total outflows. It is Annex II with the fully exempt inflows and the inflows under the higher cap at zero, and it gives the same figure. | No code for the exempt inflows or the higher cap; the procedure's reference states the derivation from Annex II. | #257, #279 |
 | PD-04 | The input carries the unwind of Art. 17(2) and Annex I para 3 in `flows.csv`, through input contract version 2, which rejects files of version 1: the collateral's market value and a flag saying whether collateral received sits in the stock of liquid assets; a collateral swap is one row with both legs, the collateral given and the collateral received, each with its category and value; `maturity_date` becomes required for secured funding, secured lending and collateral swaps. | No link between files and no separate transaction file. The columns, their names and their findings are drafted in #275; #259 implements version 1. | #275, #272 |
-| PD-13 | A negative adjusted amount after the unwind is not floored at zero: it stops the calculation with an error diagnostic. | The floor of the prototype is removed; the diagnostic code comes with result version 2. The check tolerance of the prototype stays with the numerical policy. | #272, #260; #262 for the tolerance |
+| PD-13 | A negative adjusted amount after the unwind is not floored at zero: it stops the calculation with an error diagnostic. | The floor of the prototype is removed; the diagnostic code comes with result version 2. The check tolerance of the prototype is removed: internal checks accept no difference ([numerical policy](#-numerical-policy--2027-01-02)). | #272, #260; #262 for the tolerance |
 | Files | UTF-8 decoding and SHA-256 are written in plain VBA, in the API, and checked against the FIPS 180-4 test vectors. | No COM object, no `Declare` and no entry in `tools/vba-exceptions.json` for them; #259 measures their speed on files at the contract's limits. | #259 |
 | Parameters | A parameter set enters the workbook as a VBA module generated from its JSON file, with the file's SHA-256 embedded and a gate that the module equals what its JSON generates. | No JSON reader in VBA; a set cannot change inside the workbook. | #261 |
 | Records | The request and the result are `Type` records of parallel typed arrays, one array per field; keys are checked with a `Collection`. | No class with one object per record; the limits at one million records are in [ARCHITECTURE.md](ARCHITECTURE.md#limits-at-1000000-records). | #257, #259 |
+
+### 🔢 Numerical policy — 2027-01-02
+
+I took these decisions on 2027-01-02 under #262. The rules are in
+[NUMERICS.md](methodology/NUMERICS.md); they implement nothing by themselves.
+
+| Topic | Decision | Consequence | Carried out by |
+| --- | --- | --- | --- |
+| Arithmetic | Amounts are summed exactly as decimal text by group; products, limits and quotients use VBA `Decimal`. | The record order cannot change a figure. An exception to the house style; the code runs only in Excel, because LibreOffice on Linux has no `CDec`. | #257 |
+| Thresholds | The minimum, the inflow cap and the composition limits are compared on exact, unrounded figures. | A ratio of 0.9999996 is below the minimum although it is reported as 1.000000. | #257 |
+| Rounding | Reported figures are rounded once, half-up: amounts to 2 decimal places, the ratio to 6. | The same figure as `ROUND` in an Excel cell; rounded components need not add up to a rounded total. | #257, #260 |
+| Tolerances | None for internal checks and for `illustrative` and `independent` references; half a unit of the last printed digit for a `published` value. | The bounds of TEST_CASES.md are replaced, and the 0.01 of the prototype is not carried over (PD-13). | #257, #264 |
 
 ## 🗺️ Follow-on backlog after repository setup
 

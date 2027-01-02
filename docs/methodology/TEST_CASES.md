@@ -129,18 +129,19 @@ An actual number `a` matches the expected value `e` when
   is negative, however small. This rule is for the comparison of result
   figures, which no case executes yet; the checker's comparison does not apply
   it.
-- **No rounding before comparison,** unless the result contract rounds the
-  figure. The comparison itself runs at a precision wide enough for its
+- **No rounding before comparison,** apart from the one rounding of a reported
+  figure in the [numerical policy](NUMERICS.md). The comparison itself runs at a precision wide enough for its
   operands, so it never rounds.
 - **Deterministic aggregation:** sums are exact decimals, as in the input
   contract's reconciliation, and must not depend on the order of the input
   records. The plan includes cases with records in reverse order.
 
-Default bounds, until an accuracy decision replaces them:
+The default bounds are those of the [numerical policy](NUMERICS.md#-tolerances-for-comparing-with-a-reference),
+which I decided on 2027-01-02 (#262):
 
 | Reference | `absolute` | `relative` |
 | --- | --- | --- |
-| `illustrative` or `independent`, at full precision | `0.000001` currency units; `0.000000001` for `lcr` | `0.000000001` |
+| `illustrative` or `independent`, rounded as the policy says | `0` | `0` |
 | `published`, printed rounded | Half a unit of the last printed digit | `0` |
 
 ## 🗂️ Categories
@@ -192,13 +193,17 @@ validated yet.
 
 ## 🧪 Neutral examples
 
-Two `illustrative` cases show the format only:
+Three `illustrative` cases exist. Two show the format only:
 - `illustrative-eu-input-totals` sums the synthetic input amounts with
   `tests/derivations/illustrative_input_totals.py`;
 - `illustrative-eu-rejected-input` breaks the input contract with a negative
   amount and expects its rejection.
 
-Neither holds a regulatory value.
+The third, `illustrative-eu-numerics`, holds the ties and the boundaries of the
+[numerical policy](NUMERICS.md#-ties-and-boundaries), derived with
+`tests/derivations/illustrative_numerics.py`.
+
+None holds a regulatory value.
 
 ## 🚫 What the checker does not do
 

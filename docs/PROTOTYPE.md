@@ -245,7 +245,7 @@ The dispositions are:
 | PD-10 | `8bc6c96` | Factors and limits have no source-register ID and no parameter-set identity (`lcr_spec.py:31-112`); five factors are editable (`lcr_spec.py:66-67, 94, 110-111`) | Parameter sets (`PARAMETERS_AND_RESULTS.md:16-64`) | Conform: one versioned parameter set, with a source for each value and no editable regulatory factor | #261; #267 for the sourced values |
 | PD-11 | `8bc6c96` | Figures checked only against `compute()` (`lcr_spec.py:11-13, 195-231`) and the hand cases of `tests/modules/TEST_Engine.bas` | Expected values come from outside the code under test (`VALIDATION_PLAN.md:14-20`) | Conform: register published or independent references | #264; #294 qualifies them |
 | PD-12 | `8bc6c96` | Own diagnostic codes `LCR-P`, `LCR-L`, `LCR-S` and `LCR-R` (`CORE_Config.bas:170-189`) | The codes of `data-contract.json` and `parameter-result-contract.json`; for example `LCR-S002` becomes `CALC-ZERO-NET-OUTFLOWS` and `LCR-S004` becomes `CALC-BELOW-MINIMUM` | Conform | #259 for input codes; #260 for result codes |
-| PD-13 | `8bc6c96` | Adjusted amounts floored at zero with a warning (`M_Main.bas:1015-1024`; `lcr_spec.py:223`); a formula-check tolerance of 0.01 (`CORE_Config.bas:205`; `M_Main.bas:1102-1104`) | No source or decision recorded | Decide; the floor decided on 2026-12-29: a negative adjusted amount is an error ([DECISIONS.md](DECISIONS.md#-decisions-of-v030---architecture-and-regulatory-alignment)) | #272 for the floor; #262 for the tolerance |
+| PD-13 | `8bc6c96` | Adjusted amounts floored at zero with a warning (`M_Main.bas:1015-1024`; `lcr_spec.py:223`); a formula-check tolerance of 0.01 (`CORE_Config.bas:205`; `M_Main.bas:1102-1104`) | No source or decision recorded | Decide; the floor decided on 2026-12-29: a negative adjusted amount is an error ([DECISIONS.md](DECISIONS.md#-decisions-of-v030---architecture-and-regulatory-alignment)) | #272 for the floor; #262 for the tolerance: none, decided on 2027-01-02 ([NUMERICS.md](methodology/NUMERICS.md)) |
 | PD-14 | `8bc6c96` | `Results` has one row per currency and `TOTAL`, with held and adjusted amounts, the ratio, the surplus and a status text (`M_Main.bas:978-1121`, columns at `1056-1083`); no result status, no `illustrative` flag, no lineage and no per-category components | The result of `PARAMETERS_AND_RESULTS.md:66-80`: `status`, `illustrative`, `lineage`, `figures`, `components` and `diagnostics` | Conform | #260; #263 for the status |
 | PD-15 | `8bc6c96` | The entry points `RunLCR`, `ValidateInputs`, `AutomationRun` and `AutomationValidate` (`M_Main.bas:106, 120, 158, 176`) take no profile and no parameter-set version | No generic entry point without profile and version (`VBA_HOUSE_STYLE.md:32`); the public VBA API of B004 | Conform | #257; #261 for the version |
 
@@ -355,8 +355,8 @@ an exclusion, so the contracts cover it (A08) and a v0.4.0 issue implements it:
 These two rows had no approved position. I listed the options; on
 2026-12-29 I took the decisions under #256 that are recorded in
 [DECISIONS.md](DECISIONS.md#-decisions-of-v030---architecture-and-regulatory-alignment).
-The options stay below as the record of what I chose from; the tolerance of
-PD-13 is still open, for #262.
+The options stay below as the record of what I chose from; I took
+the one on the tolerance of PD-13 on 2027-01-02, under #262.
 
 **PD-04, the input for the unwind and for collateral swaps.** The questions
 for #256 and #259:
@@ -392,6 +392,8 @@ that already needs the date; 4 (a).
   strings and reconcile exactly, as the result contract asks; (b) a fixed
   absolute tolerance in the reporting currency, recorded with its reason in
   the precision policy; (c) a relative tolerance, recorded the same way.
+  *Decided on 2027-01-02:* (a), on the exact figures before they are rounded
+  ([NUMERICS.md](methodology/NUMERICS.md)).
 
 ## Limitations stated by the prototype
 
