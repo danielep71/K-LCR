@@ -50,6 +50,7 @@
         "src/workbook/M_Main.bas",
         "tests/host/TEST_LCR_Excel_Evidence.bas",
         "tests/host/TEST_LCR_Host_Contract.bas",
+        "tests/host/TEST_LCR_Numerics.bas",
         "tests/modules/TEST_Engine.bas",
         "tests/unit/TEST_LCR_API_Contract.bas",
         "tests/unit/TEST_LCR_API_Csv.bas",

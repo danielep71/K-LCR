@@ -124,6 +124,13 @@ limit that stops Excel instead of waiting on a dialog
 needs Windows Excel. It recorded the runs of 2026-12-11 (#15) and
 2027-01-02 (#259).
 
+`Run-KLCR-NumericsMeasure.ps1` measures in Excel how each candidate
+arithmetic of the numerical policy (#262) sums 1,000,000 synthetic amounts:
+it imports `LCR_API_Reconcile` and `tests/host/TEST_LCR_Numerics.bas` into a
+new workbook that is never saved, runs the measurement unattended and writes
+`test-results\numerics\numerics.log`. It measures arithmetic and validates no
+calculation. No test runs it: it needs Windows Excel.
+
 `Verify-KLCR-Branch.ps1` (or `Verify-KLCR-Branch.cmd`) runs the repository
 checks of a branch of `origin`, and, without `-Quick`, the Excel run, in a
 detached worktree of its own, keeps the results under

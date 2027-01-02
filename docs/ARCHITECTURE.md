@@ -165,11 +165,10 @@ the same way is decided by #257.
 | Flows | `Count`; per record: `FlowId`, `Direction` (`Long` enumeration), `CategoryIndex`, `Amount`, `OriginalCurrency`, `MaturityDate` (`Date`) with `HasMaturity` (`Boolean`), `CollateralIndex` (`Long`, 0 when blank), `NettingSetId`, `SourceLine`; contract version 2 adds its collateral columns (#275) |
 | Result | Status, `illustrative` and lineage as scalars; the figures as named fields; components, record lineage and diagnostics as parallel arrays with their counts |
 
-- **Amounts.** `MarketValue`, `Amount` and the figures are `Double`, as the
-  house style requires for calculation amounts, unless the numerical policy of
-  #262 decides otherwise. The input totals of the reconciliation are exact:
-  `LCR_API_Reconcile` sums the values as decimal text, as the reference
-  validator sums them with `Decimal`.
+- **Amounts.** `MarketValue` and `Amount` stay the decimal text of the input.
+  They are summed exactly by group, as `LCR_API_Reconcile` sums the totals of
+  the reconciliation, and the figures that follow are VBA `Decimal`
+  ([numerical policy](methodology/NUMERICS.md), #262).
 - **Keys.** Identifiers are checked for duplicates with a `Collection`, whose
   keys compare case-insensitively as the contract asks; a duplicate key is
   caught on the one `Add` statement that raises it. No `Scripting.Dictionary`
@@ -346,7 +345,7 @@ or is removed with the register item that removes it. Line numbers refer to
 | Severities `SEV_*` (167-169) | `LCR_Core_Types` | — |
 | Diagnostic codes `D_*` (171-189) | Removed | The contracts' codes (PD-12) |
 | Error numbers (196-199) | `LCR_Core_Errors` for `ERR_ENGINE_INPUT`; the host for the sheet, table and cleanup errors | — |
-| `CHECK_TOLERANCE` (205) | Removed with the worksheet formula check | PD-07; tolerances are #262 (PD-13) |
+| `CHECK_TOLERANCE` (205) | Removed with the worksheet formula check | PD-07; the numerical policy has no tolerance (PD-13) |
 
 ### `LCR_Formulas`
 
@@ -365,7 +364,7 @@ or is removed with the register item that removes it. Line numbers refer to
 | `CaseRatio` (146) | `TEST_LCR_Core_Ratio` | — |
 | `CaseDomain` (165) | Each suite, with `AssertRaised` | — |
 | `CaseResultsFormulaCheck` (185) | Removed | The worksheet check is removed (PD-07); the reconciliation of #260 is tested instead |
-| `AssertBuffer` (206), `AssertNear` (232), `AssertTrue` (253) | The harness's assertions | The tolerance follows #262 |
+| `AssertBuffer` (206), `AssertNear` (232), `AssertTrue` (253) | The harness's assertions | No tolerance ([numerical policy](methodology/NUMERICS.md)) |
 
 The hand-computed cases keep their role as unit tests; they are not
 independent expected values (PD-11, #264).
@@ -374,7 +373,5 @@ independent expected values (PD-11, #264).
 
 - Exact signatures and error numbers: #257 and #259.
 - The result version 2 and its record lineage: #260; the run statuses: #263.
-- The numerical precision, rounding and tolerances, and the representation of
-  exact totals: #262.
 - The input contract version 2 for the unwind: #275, from my decision on PD-04.
 - The layout of each sheet: #282 and #285.

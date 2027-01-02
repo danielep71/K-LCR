@@ -1,0 +1,17 @@
+{
+ "schema": "klcr-test-case",
+ "case_version": 1,
+ "id": "illustrative-eu-numerics",
+ "synthetic": true,
+ "description": "Ties and boundaries of the numerical policy (NUMERICS.md): each scenario is the set of records whose ID starts with the same letters before the hyphen. The factor 0.1 and the limits 1, 0.75 and 0.15 of the derivation script are illustrative; the case holds no regulatory value and validates nothing.",
+ "profile": "EU",
+ "category": "boundary",
+ "requirements": [],
+ "parameter_set": "tests/parameters/parameter-set-eu-illustrative.json",
+ "review": {
+  "derived_by": "Daniele Penza",
+  "reviewed_by": null,
+  "date": "2027-01-02",
+  "status": "unreviewed"
+ }
+}
