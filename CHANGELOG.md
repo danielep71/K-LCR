@@ -168,7 +168,7 @@ Use only the categories an entry needs.
   2027-01-02: amounts summed exactly as decimal text by group, `Decimal` for
   the arithmetic that follows, thresholds compared on unrounded figures,
   reported figures rounded once, half-up, to 2 decimal places and the ratio to
-  6, and no tolerance. It replaces the default tolerances of `TEST_CASES.md`
+  6, components and records written exactly, and no tolerance. It replaces the default tolerances of `TEST_CASES.md`
   and settles the check tolerance of PD-13. The case
   `illustrative-eu-numerics` holds its ties and boundaries. No VBA applies the
   policy yet (#262).

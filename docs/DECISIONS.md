@@ -90,7 +90,7 @@ I took these decisions on 2027-01-02 under #262. The rules are in
 | --- | --- | --- | --- |
 | Arithmetic | Amounts are summed exactly as decimal text by group; products, limits and quotients use VBA `Decimal`. | The record order cannot change a figure. An exception to the house style; the code runs only in Excel, because LibreOffice on Linux has no `CDec`. | #257 |
 | Thresholds | The minimum, the inflow cap and the composition limits are compared on exact, unrounded figures. | A ratio of 0.9999996 is below the minimum although it is reported as 1.000000. | #257 |
-| Rounding | Reported figures are rounded once, half-up: amounts to 2 decimal places, the ratio to 6. | The same figure as `ROUND` in an Excel cell; rounded components need not add up to a rounded total. | #257, #260 |
+| Rounding | Reported figures are rounded once, half-up: amounts to 2 decimal places, the ratio to 6. The weighted amounts of components and records are not rounded. | The same figure as `ROUND` in an Excel cell; records, components and figures reconcile without a tolerance. | #257, #260 |
 | Tolerances | None for internal checks and for `illustrative` and `independent` references; half a unit of the last printed digit for a `published` value. | The bounds of TEST_CASES.md are replaced, and the 0.01 of the prototype is not carried over (PD-13). | #257, #264 |
 
 ## 🗺️ Follow-on backlog after repository setup

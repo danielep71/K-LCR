@@ -20,7 +20,7 @@ only; it makes no figure regulatory or validated.
 | Comparisons with a threshold | On the exact figures, before any rounding, and without dividing: a ratio is below the minimum when `buffer < minimum × net outflows`; a share exceeds its limit when `part > limit × whole` | No rounded figure and no quotient decides a threshold, so the result is exact |
 | At the threshold | A ratio equal to the minimum meets it. A cap or a limit that is reached and takes nothing away does not bind, and gives no diagnostic | The figures are the same on both sides of the equality |
 | Zero net outflows | `CALC-ZERO-NET-OUTFLOWS` when net outflows equal zero exactly; then no ratio is given | An exact zero never appears as a tiny number, so no ratio is infinite or arbitrary |
-| Rounding | None in the calculation. Each reported figure is rounded once from its exact value: amounts to 2 decimal places, the ratio to 6 as a fraction (`1.947899` is 194.7899%) | A rounding error cannot pass from one figure to the next |
+| Rounding | None in the calculation. Each reported figure is rounded once from its exact value: amounts to 2 decimal places, the ratio to 6 as a fraction (`1.947899` is 194.7899%). The weighted amounts of components and records are written exactly, not rounded | A rounding error cannot pass from one figure to the next, and a validator can add the components up without a tolerance |
 | Rounding mode | Half-up: a tie goes away from zero, so 0.125 becomes 0.13. `Round` of VBA is not used, because it rounds a tie to the even digit | `ROUND` in an Excel cell gives the same figure, so a reader can check it |
 | Negative amounts | No floor at zero: a negative adjusted amount stops the calculation ([PD-13](../DECISIONS.md#-decisions-of-v030---architecture-and-regulatory-alignment)) | Decided on 2026-12-29; #272 carries it out |
 | Internal checks | A reconciliation compares exact values and accepts no difference. The 0.01 of the prototype is not carried over | With exact arithmetic any difference is an error |
@@ -31,9 +31,9 @@ Two consequences:
   ratio of 0.9999996 is reported as `1.000000` with `CALC-BELOW-MINIMUM`; the
   message of the diagnostic says that the comparison uses the unrounded
   figures.
-- **Rounded components need not add up to a rounded total.** Each is rounded
-  from its own exact value, and no difference is moved to another line. The
-  reconciliation is done on the exact values.
+- **Components add up exactly, figures after one rounding.** A component of
+  0.125 is written as `0.125`. The sum of the exact components, rounded once,
+  is the figure; two rounded figures need not add up to a third.
 
 ## 📐 Precision
 
