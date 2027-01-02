@@ -93,6 +93,22 @@ I took these decisions on 2027-01-02 under #262. The rules are in
 | Rounding | Reported figures are rounded once, half-up: amounts to 2 decimal places, the ratio to 6. The weighted amounts of components and records are not rounded. | The same figure as `ROUND` in an Excel cell; records, components and figures reconcile without a tolerance. | #257, #260 |
 | Tolerances | None for internal checks and for `illustrative` and `independent` references; half a unit of the last printed digit for a `published` value. | The bounds of TEST_CASES.md are replaced, and the 0.01 of the prototype is not carried over (PD-13). | #257, #264 |
 
+### 📤 Result contract, version 2 — 2027-01-02
+
+I approved version 2 on 2027-01-02 under #260. It is described in
+[PARAMETERS_AND_RESULTS.md](methodology/PARAMETERS_AND_RESULTS.md#-results);
+nothing writes it yet.
+
+| Topic | Decision | Consequence | Carried out by |
+| --- | --- | --- | --- |
+| Record lineage | One row per input record in a separate `records.csv`, whose SHA-256 is in `result.json`. | A million records do not have to fit a sheet or a JSON file, and the two files cannot be exchanged unnoticed. | #257, #263 |
+| Version 1 | Retired: the validator refuses it. | No result was ever written in it. | #260 |
+| Minimum requirement | `surplus` and `shortfall` are two figures, at least one of them zero. | No figure has a sign. | #257 |
+| Code identity | The synchronization script writes the commit into a generated module; a changed or unknown source gives a warning. | A result names the code that made it, and never claims a commit it does not have. | #257 |
+| Rejected or failed run | Only status, lineage and diagnostics. | No figure, component or record of an incomplete run, and no earlier one left as current. | #263 |
+| Basel buffer | Its own figures, with the two cap adjustments of LCR30.39. | The profiles share only the figures that mean the same (I03). | B001 |
+| Request and result in VBA | `Type` records of parallel typed arrays, as I decided on 2026-12-29, confirmed. | Only Excel can run the code that passes them between modules, because LibreOffice cannot use a `Public Type` of another module. | #257 |
+
 ## 🗺️ Follow-on backlog after repository setup
 
 These are planning entries, not implemented features or scheduled promises.

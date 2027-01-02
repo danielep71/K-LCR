@@ -1,0 +1,5 @@
+flow_id;direction;category;amount;original_currency;maturity_date;collateral_category;netting_set_id
+F001;OUTFLOW;EU-O-RETAIL-STABLE;1200;EUR;;;
+F002;OUTFLOW;EU-O-RETAIL-TERM-EXCLUDED;70;EUR;2026-12-31;;
+F003;INFLOW;EU-I-NONFIN-CUST;300;EUR;2026-07-25;;
+F004;INFLOW;EU-I-NONFIN-CUST;90;EUR;2026-09-30;;

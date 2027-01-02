@@ -187,9 +187,18 @@ Use only the categories an entry needs.
   default tolerances of `TEST_CASES.md` and settles the check tolerance of
   PD-13. The case `illustrative-eu-numerics` holds its ties and boundaries. No
   VBA applies the policy yet (#262).
+- Contracts: result version 2. It adds the intermediate amounts of each
+  profile, the surplus or shortfall, the run's identity and the excluded amounts
+  by category, and a `records.csv` with one row for each input record, bound to
+  `result.json` by its SHA-256. `tools/check_parameters.py` checks without a
+  tolerance that records, components and figures add up and, with `--run`, that
+  they equal the input. Four diagnostics are new: `CALC-RUN-IDENTITY`,
+  `CALC-CATEGORY-EXCLUDED`, `CALC-NEGATIVE-ADJUSTED-AMOUNT` and
+  `CALC-CODE-UNIDENTIFIED`. Nothing writes a result yet (#260).
 
 ### Changed
 
+- Contracts: result version 1 is retired, and the validator refuses it (#260).
 - Workbook: **Run LCR** no longer calculates. It validates the input sheets,
   writes the findings on `Checks`, leaves `Results` and `LineCalc` empty and
   says that the calculation comes back with #257, which rebuilds it on the

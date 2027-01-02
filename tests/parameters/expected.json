@@ -1,5 +1,5 @@
 {
- "description": "Expected findings, as [code, path], of each parameter-set or result example in tests/parameters. The values in the parameter sets are illustrative only.",
+ "description": "Expected findings, as [code, path], of each parameter-set or result example in tests/parameters, and the folder of the input each calculated result is checked with. The factors and limits are illustrative only, so the figures are no regulatory figures; the derived ones, such as the buffer and the ratio, are worked out by hand and not checked by the validator.",
  "cases": {
   "parameter-set-basel-illustrative.json": [],
   "parameter-set-eu-illustrative.json": [],
@@ -25,14 +25,78 @@
     "limits"
    ]
   ],
+  "result-basel/result.json": [],
+  "result-eu-unreconciled/result.json": [
+   [
+    "RES-RECONCILIATION",
+    "components[3].excluded"
+   ],
+   [
+    "RES-RECONCILIATION",
+    "components[4].amount"
+   ],
+   [
+    "RES-RECONCILIATION",
+    "components[4].weighted"
+   ],
+   [
+    "RES-RECONCILIATION",
+    "figures.outflows"
+   ],
+   [
+    "RES-RECONCILIATION",
+    "records.csv[8]"
+   ],
+   [
+    "RES-RECONCILIATION",
+    "components[3]"
+   ]
+  ],
+  "result-eu/result.json": [],
   "result-invalid.json": [
    [
     "RES-LINEAGE",
     "lineage.code_commit"
    ],
    [
+    "RES-LINEAGE",
+    "lineage.run_timestamp"
+   ],
+   [
+    "RES-LINEAGE",
+    "lineage.run_id"
+   ],
+   [
+    "RES-LINEAGE",
+    "lineage.reporting_date"
+   ],
+   [
+    "RES-LINEAGE",
+    "lineage.reporting_currency"
+   ],
+   [
+    "RES-LINEAGE",
+    "lineage.perimeter_type"
+   ],
+   [
+    "RES-LINEAGE",
+    "lineage.perimeter_id"
+   ],
+   [
+    "RES-LINEAGE",
+    "lineage.records_sha256"
+   ],
+   [
+    "RES-LINEAGE",
+    "lineage.records_count"
+   ],
+   [
     "RES-FIGURES",
     "figures"
+   ],
+   [
+    "RES-RECORDS",
+    "records.csv"
    ],
    [
     "RES-DIAGNOSTIC",
@@ -48,5 +112,10 @@
    ]
   ],
   "result-rejected.json": []
+ },
+ "runs": {
+  "result-basel/result.json": "result-basel",
+  "result-eu/result.json": "result-eu",
+  "result-eu-unreconciled/result.json": "result-eu"
  }
 }

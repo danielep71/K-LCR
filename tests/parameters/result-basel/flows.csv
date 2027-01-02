@@ -1,0 +1,3 @@
+flow_id;direction;category;amount;original_currency;maturity_date;collateral_category;netting_set_id
+G01;OUTFLOW;BASEL-O-RET-STABLE;2000;USD;;;
+G02;INFLOW;BASEL-I-WHOLESALE-NONFIN;1500;USD;2026-07-20;;
