@@ -44,10 +44,12 @@
 
 > [!IMPORTANT]
 > **Prototype.** A [prototype workbook](docs/PROTOTYPE.md) of the EU
-> profile is in the repository: it calculates an LCR, and nothing validates
-> it. There is no validated workbook. On 2026-12-11 the VBA was imported,
+> profile is in the repository: it validates a run against the input
+> contract, its calculation is stopped until #257, and nothing validates it.
+> There is no validated workbook. On 2026-12-11 the VBA was imported,
 > compiled and its test harness run on one Windows desktop Excel 64-bit build
-> (#15); no other host is tested. This project is intended for reference and independent
+> (#15), and on 2027-01-02 the input validator ran there (#259); no other host
+> is tested. This project is intended for reference and independent
 > validation, not operational reporting or production use.
 
 The selected implementation is Excel/VBA with separate EU and Basel profiles:
@@ -87,9 +89,10 @@ design separates regulatory source and parameter choices, deterministic
 calculation, public API and Excel input/output. The source editions, the
 applicability decisions, the input, parameter and result contracts and the
 test-case rules are defined in [docs/methodology](docs/methodology/README.md).
-A [prototype workbook](docs/PROTOTYPE.md) calculates an EU LCR from
-worksheet inputs; it does not yet follow those contracts, and no synthetic
-fixture with independent expected values validates it yet.
+A [prototype workbook](docs/PROTOTYPE.md) validates a run against the input
+contract, from its sheets or from a folder of CSV files; its EU LCR
+calculation is stopped until it is rebuilt on the validated input (#257), and
+no synthetic fixture with independent expected values validates it yet.
 
 ### Where K-LCR belongs
 

@@ -9,7 +9,7 @@ Option Private Module
 '-------------------------------------------------------------------------------
 ' PURPOSE
 '   Decodes the bytes of an input file as strict UTF-8 into a VBA string,
-'   with or without a byte-order mark
+'   with or without a byte-order mark, and encodes a VBA string as UTF-8
 '
 ' WHY THIS EXISTS
 '   The input contract accepts UTF-8 only and rejects a file with an invalid
@@ -28,6 +28,9 @@ Option Private Module
 '     - LCR_API_Utf8_DecodeBytes: the text of a file's bytes, or the reason
 '       why they are not valid input, in the words of the reference
 '       validator tools/check_contract.py
+'     - LCR_API_Utf8_EncodeText: the UTF-8 bytes of a text, without a
+'       byte-order mark, for the sheet route, which writes the input sheets
+'       out as the bytes of the three files
 '   Accepts exactly the well-formed sequences of the Unicode Standard,
 '   table 3-7, as Python's strict decoder does: no overlong form, no
 '   surrogate code point and nothing above U+10FFFF
@@ -45,7 +48,7 @@ Option Private Module
 '   Standard, section 3.9, table 3-7
 '
 ' UPDATED
-'   2026-12-30
+'   2027-01-02
 '-------------------------------------------------------------------------------
 
 '-------------------------------------------------------------------------------
@@ -221,6 +224,134 @@ End Function
 '
 '-------------------------------------------------------------------------------
 '
+'                                   ENCODING
+'
+'-------------------------------------------------------------------------------
+'
+
+Public Function LCR_API_Utf8_EncodeText( _
+    ByRef Text As String, _
+    ByRef Data() As Byte) As Long
+'
+'-------------------------------------------------------------------------------
+'                             ENCODE TEXT AS UTF-8
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Encodes Text as UTF-8 into Data, without a byte-order mark, and returns
+'   the number of bytes
+'
+' WHY THIS EXISTS
+'   The sheet route writes the input sheets out as the bytes of run.csv,
+'   assets.csv and flows.csv, so that the same decoder, parser and
+'   validator serve the files and the sheets. A VBA string is UTF-16, and
+'   StrConv would use the Windows code page
+'
+' INPUTS
+'   Text
+'     The text to encode. Read only: ByRef so that a long text is not
+'     copied
+'
+'   Data
+'     Output: the bytes, from index 0; erased when Text is empty
+'
+' RETURNS
+'   The number of bytes written to Data; 0 for an empty text
+'
+' BEHAVIOR
+'   Counts the bytes first, sizes Data once, then writes each code point:
+'   one byte up to U+007F, two up to U+07FF, three up to U+FFFF and four
+'   for a surrogate pair, which is one code point above U+FFFF
+'
+' ERROR POLICY
+'   None: every text has an encoding
+'
+' DEPENDENCIES
+'   LCR_API_Utf8_UnitAt, LCR_API_Utf8_PutBytes
+'
+' NOTES
+'   A surrogate that is not part of a pair, which a cell can hold but no
+'   valid Unicode text contains, is written as its three-byte form
+'   (ED A0 80 to ED BF BF). That form is not valid UTF-8, so the decoder
+'   reports LCR-ENCODING for it, as Python's strict decoder would, instead
+'   of the text being changed in silence
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "LCR_API_Utf8.LCR_API_Utf8_EncodeText"
+
+    Dim Units()                 As Byte         'Text as UTF-16LE bytes
+    Dim UnitCount               As Long         'Code units in Text
+    Dim Index                   As Long         'Code unit being read, from 0
+    Dim Unit                    As Long         'Its value
+    Dim NextUnit                As Long         'The code unit after it; -1 at the end
+    Dim CodePoint               As Long         'The code point being written
+    Dim ByteCount               As Long         'Bytes of the encoding
+    Dim Position                As Long         'Next byte of Data to write
+    Dim Pass                    As Long         'Pass 1 counts, pass 2 writes
+
+'-------------------------------------------------------------------------------
+' INITIALIZE
+'-------------------------------------------------------------------------------
+    'Return at once for an empty text
+        Erase Data
+        UnitCount = Len(Text)
+        If UnitCount = 0 Then
+            LCR_API_Utf8_EncodeText = 0
+            Exit Function
+        End If
+        Units = Text
+
+'-------------------------------------------------------------------------------
+' COUNT, THEN WRITE
+'-------------------------------------------------------------------------------
+    'Walk the code units twice: the first pass counts the bytes, the
+    'second writes them into an array sized once
+        For Pass = 1 To 2
+            If Pass = 2 Then
+                ReDim Data(0 To ByteCount - 1)
+            End If
+            Position = 0
+            Index = 0
+            Do While Index < UnitCount
+                Unit = LCR_API_Utf8_UnitAt(Units, Index)
+                If Unit < &H80 Then
+                    If Pass = 2 Then
+                        Data(Position) = CByte(Unit)
+                    End If
+                    Position = Position + 1
+                    Index = Index + 1
+                Else
+                    CodePoint = Unit
+                    If Unit >= &HD800& And Unit <= &HDBFF& And Index + 1 < UnitCount Then
+                        NextUnit = LCR_API_Utf8_UnitAt(Units, Index + 1)
+                        If NextUnit >= &HDC00& And NextUnit <= &HDFFF& Then
+                            CodePoint = &H10000 + (Unit - &HD800&) * &H400& + (NextUnit - &HDC00&)
+                            Index = Index + 1
+                        End If
+                    End If
+                    LCR_API_Utf8_PutBytes Data, Position, CodePoint, Pass = 2
+                    Index = Index + 1
+                End If
+            Loop
+            ByteCount = Position
+        Next Pass
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Hand back the byte count
+        LCR_API_Utf8_EncodeText = ByteCount
+
+End Function
+
+'
+'-------------------------------------------------------------------------------
+'
 '                                   HELPERS
 '
 '-------------------------------------------------------------------------------
@@ -388,6 +519,118 @@ Private Sub LCR_API_Utf8_PutUnit( _
         Units(UnitBytes) = CByte(Unit And &HFF)
         Units(UnitBytes + 1) = CByte(Unit \ &H100)
         UnitBytes = UnitBytes + 2
+
+End Sub
+
+Private Function LCR_API_Utf8_UnitAt( _
+    ByRef Units() As Byte, _
+    ByVal Index As Long) As Long
+'
+'-------------------------------------------------------------------------------
+'                           READ ONE UTF-16 CODE UNIT
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Returns the code unit at Index, from 0, of a text held as UTF-16LE
+'   bytes
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' READ
+'-------------------------------------------------------------------------------
+    'Low byte first, as a VBA string stores its characters
+        LCR_API_Utf8_UnitAt = CLng(Units(2 * Index)) + CLng(Units(2 * Index + 1)) * &H100&
+
+End Function
+
+Private Sub LCR_API_Utf8_PutBytes( _
+    ByRef Data() As Byte, _
+    ByRef Position As Long, _
+    ByVal CodePoint As Long, _
+    ByVal Store As Boolean)
+'
+'-------------------------------------------------------------------------------
+'                         WRITE ONE CODE POINT AS UTF-8
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Advances Position by the UTF-8 length of CodePoint, from U+0080 to
+'   U+10FFFF, and writes its bytes at Position when Store is True
+'
+' WHY THIS EXISTS
+'   The encoder counts the bytes in a first pass and writes them in a
+'   second; one procedure gives both passes the same lengths
+'
+' INPUTS
+'   Data
+'     Output: the bytes, written only when Store is True
+'
+'   Position
+'     The index of the first byte of the sequence; advanced past it
+'
+'   CodePoint
+'     The code point, from &H80 to &H10FFFF
+'
+'   Store
+'     True to write the bytes; False only to count them
+'
+' RETURNS
+'   Nothing
+'
+' BEHAVIOR
+'   Two bytes up to U+07FF, three up to U+FFFF, four above; the
+'   continuation bytes hold six bits each, the lead byte the rest
+'
+' ERROR POLICY
+'   None: Data is sized by the counting pass
+'
+' DEPENDENCIES
+'   None
+'
+' NOTES
+'   A lone surrogate, D800 to DFFF, gets the three-byte form, which is not
+'   valid UTF-8 (see LCR_API_Utf8_EncodeText)
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME As String = "LCR_API_Utf8.LCR_API_Utf8_PutBytes"
+
+    Dim Length      As Long     'Bytes of the sequence
+    Dim Lead        As Long     'Marker bits of the lead byte
+    Dim Offset      As Long     'Continuation byte being written, from the last
+    Dim Value       As Long     'Bits still to write
+
+'-------------------------------------------------------------------------------
+' WRITE
+'-------------------------------------------------------------------------------
+    'Choose the length and the marker of the lead byte
+        If CodePoint < &H800& Then
+            Length = 2
+            Lead = &HC0
+        ElseIf CodePoint < &H10000 Then
+            Length = 3
+            Lead = &HE0
+        Else
+            Length = 4
+            Lead = &HF0
+        End If
+    'Write the continuation bytes from the last, six bits each, then the
+    'lead byte with the bits that remain
+        If Store Then
+            Value = CodePoint
+            For Offset = Length - 1 To 1 Step -1
+                Data(Position + Offset) = CByte(&H80 Or (Value And &H3F))
+                Value = Value \ &H40
+            Next Offset
+            Data(Position) = CByte(Lead Or Value)
+        End If
+        Position = Position + Length
 
 End Sub
 

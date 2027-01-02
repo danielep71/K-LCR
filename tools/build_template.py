@@ -12,20 +12,26 @@ order and no author or dates in docProps/core.xml, so that rebuilding with the h
 openpyxl gives the same parts as the tracked template
 (tools/test_build_template.py compares them).
 
+The input sheets follow the input contract (docs/methodology/DATA_CONTRACT.md): Run holds
+the fields of run.csv, HQLA the columns of assets.csv, Outflows and Inflows those of
+flows.csv, and they are filled with the synthetic run tests/contract/eu-valid.
+
 Usage: python tools/build_template.py [output.xlsx]
 """
 from __future__ import annotations
 
+import csv
+import datetime
+import json
 import posixpath
 import re
 import sys
 import zipfile
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Any, Literal, TypedDict
 from xml.sax.saxutils import escape
 
-import lcr_spec as spec
 import plain_openpyxl  # noqa: F401 - before openpyxl: its standard-library XML writer
 from openpyxl import Workbook
 from openpyxl.cell.cell import Cell, MergedCell
@@ -42,6 +48,9 @@ from openpyxl.xml import LXML
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "src" / "workbook" / "LCR_Template.xlsx"
+CONTRACT = ROOT / "docs" / "methodology" / "data-contract.json"
+CATEGORIES = ROOT / "docs" / "methodology" / "categories.json"
+EXAMPLE = ROOT / "tests" / "contract" / "eu-valid"
 
 # ------------------------------------------------------------ palette ----
 FONT = "Aptos"
@@ -62,28 +71,30 @@ OUTPUT_ROWS = 200      # pre-formatted output rows
 # Sheet order, kind and navigation tooltip
 SHEETS = [
     ("Home", "home", "Start here: what K-LCR calculates, how to run it, every sheet."),
-    ("Params", "in", "Reporting date, currency, caps, the category catalogue and FX rates."),
-    ("HQLA", "in", "Liquid assets: one row per holding."),
-    ("Outflows", "in", "Liabilities and commitments: one row per line."),
-    ("Inflows", "in", "Contractual inflows: one row per line."),
+    ("Run", "in", "The run, as run.csv: profile, parameter set, reporting date and currency; the categories."),
+    ("HQLA", "in", "Liquid assets, as assets.csv: one row per holding."),
+    ("Outflows", "in", "Outflows, as the OUTFLOW records of flows.csv: one row per item."),
+    ("Inflows", "in", "Inflows, as the INFLOW records of flows.csv: one row per item."),
     ("Results", "out", "LCR per currency and in total, with the buffer and net outflow trail."),
     ("LineCalc", "out", "Every input line with its factor, weighted amount and status."),
-    ("Checks", "out", "Errors, warnings and information lines of the last run."),
+    ("Checks", "out", "The findings, reconciliation totals and fingerprint of the last validation."),
     ("README", "home", "Conventions, methodology, scope and limitations."),
 ]
-NAV_SECTIONS = [("Start", ["Home"]), ("Inputs", ["Params", "HQLA", "Outflows", "Inflows"]),
+NAV_SECTIONS = [("Start", ["Home"]), ("Inputs", ["Run", "HQLA", "Outflows", "Inflows"]),
                 ("Outputs", ["Results", "LineCalc", "Checks"]), ("Reference", ["README"])]
 CODE_NAMES = {name: "sh" + ("Readme" if name == "README" else name) for name, _, _ in SHEETS}
 
-# A column of an input sheet: (label, width, "in" or "calc", number format).
-InputColumn = tuple[str, float, str, str]
 # A column of an output sheet: (label, width, number format).
 OutputColumn = tuple[str, float, str]
+# Layout of the Run sheet and the input sheets, as src/host/excel/LCR_Excel_Layout.bas holds it.
+RUN_FIRST_ROW, RUN_NAME_COL, RUN_VALUE_COL = 6, 3, 5
+INPUT_HEADER_ROW, INPUT_FIRST_ROW, INPUT_FIRST_COL = 4, 5, 3
 
 
 class InputLayout(TypedDict):
     note: str
-    cols: list[InputColumn]
+    file: str
+    direction: str
     catalog: str
 
 
@@ -143,7 +154,7 @@ def widths(ws: Worksheet, mapping: Mapping[str, float]) -> None:
 
 
 def hide_after(ws: Worksheet, last_col: int) -> None:
-    """Hide every column after last_col (the Home, Params and README look)."""
+    """Hide every column after last_col (the Home, Run and README look)."""
     first = last_col + 1
     ws.column_dimensions[get_column_letter(first)] = ColumnDimension(
         ws, index=get_column_letter(first), min=first, max=16384, width=9, hidden=True)
@@ -192,18 +203,23 @@ def build_home(wb: Workbook, ws: Worksheet) -> None:
             ("Does not cover", "Article 17 operational requirements, CIU look-through (Art. 15), the alternative "
              "liquidity approaches (Art. 19), the classification of products into categories, significant-currency "
              "tests, supervisory reporting templates C 72-C 76, NSFR and intraday liquidity."),
-            ("Status", "Prototype. Factors are taken from the regulation and are editable on Params; the "
-             "illustrative inputs are not real data."),
+            ("Status", "Prototype being rebuilt for v0.3.0. The workbook validates a run against the input "
+             "contract, from its sheets or from a folder of CSV files, with the findings, totals and fingerprint "
+             "of the reference validator. The calculation is stopped until the core is rebuilt (#257). The "
+             "inputs are synthetic."),
         ]),
-        ("How to run", [
-            ("1. Check Params", "Set the reporting date, the reporting currency and the FX rates. Review the "
-             "institution-specific factors (yellow) in the category catalogue."),
-            ("2. Enter the inputs", "One row per holding on HQLA, one row per line on Outflows and Inflows. Pick "
-             "the category from the list; the grey columns show the factor and the weighted amount."),
-            ("3. Validate", "Validate inputs lists every finding on Checks without calculating."),
-            ("4. Run", "Run LCR validates, calculates and writes Results, LineCalc and Checks."),
-            ("5. Read the results", "Results gives the LCR per currency and in total, the buffer composition "
-             "and the inflow cap; the last columns recompute buffer and net outflow with worksheet formulas."),
+        ("How to validate", [
+            ("1. Fill Run", "One field per row, as the columns of run.csv: run identifier, profile, parameter "
+             "set, source register version, reporting date and currency, perimeter and the synthetic flag."),
+            ("2. Enter the inputs", "One row per holding on HQLA (assets.csv), one row per item on Outflows and "
+             "Inflows (flows.csv), in the columns of the input contract. Amounts are in the reporting currency; "
+             "a blank cell is missing, never zero."),
+            ("3. Validate inputs", "Writes the sheets out as the three files and validates them: every finding, "
+             "the reconciliation totals and the fingerprint go to Checks."),
+            ("4. Validate folder", "Validates run.csv, assets.csv and flows.csv in a folder you select, in the "
+             "same way, without reading the sheets."),
+            ("5. Run LCR", "Validates the sheets, then stops: the calculation on the input contract comes with "
+             "#257. Results and LineCalc stay empty."),
             ("Macros", "The commands need macros enabled. With macros disabled the workbook can still be read, "
              "and the navigation bar in column A still works."),
         ]),
@@ -238,207 +254,158 @@ def build_home(wb: Workbook, ws: Worksheet) -> None:
     ws.freeze_panes = "B4"
 
 
-def build_params(wb: Workbook, ws: Worksheet) -> dict[str, int]:
-    bands(ws, "Parameters", 9, "Codes in column C are read by the engine; only the yellow values are "
-          "meant to be changed. Grey values are regulatory and change only with the regulation.")
-    widths(ws, {"C": 25.625, "D": 62.625, "E": 15.625, "F": 11.625, "G": 9.625, "H": 36.625, "I": 4})
-    hide_after(ws, 9)
+def load_json(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    return data
+
+
+def contract_columns(file: str) -> list[dict[str, Any]]:
+    """The columns of one file of the input contract, in its order."""
+    columns = load_json(CONTRACT)["files"][file]["columns"]
+    assert isinstance(columns, list)
+    return columns
+
+
+def example_records(file: str) -> list[dict[str, str]]:
+    """The records of one file of the synthetic run tests/contract/eu-valid."""
+    with (EXAMPLE / (file + ".csv")).open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle, delimiter=";"))
+
+
+def cell_value(text: str, kind: str) -> str | int | float | datetime.date | None:
+    """A field of the example as a cell holds it: blank as empty, amounts as numbers, dates as dates."""
+    if text == "":
+        return None
+    if kind == "amount":
+        return float(text)
+    if kind == "integer":
+        return int(text)
+    if kind == "date":
+        return datetime.date.fromisoformat(text)
+    return text
+
+
+NUMBER_FORMATS = {"amount": "#,##0.00", "integer": "0", "date": "yyyy-mm-dd"}
+LIST_VALUES = {"profile": '"EU,BASEL"', "perimeter_type": '"INDIVIDUAL,CONSOLIDATED"', "synthetic": '"Y"',
+               "requirements_met": '"Y,N"'}
+CATALOGUE_KINDS = [("assets", "Assets", "liquid assets (assets.csv)"),
+                   ("outflows", "Outflows", "outflows (flows.csv, OUTFLOW)"),
+                   ("inflows", "Inflows", "inflows (flows.csv, INFLOW)")]
+
+
+def build_run(wb: Workbook, ws: Worksheet) -> dict[str, int]:
+    bands(ws, "Run", 7, "The fields of run.csv, one per row: the names in column C are read by the workbook, "
+          "the yellow values are the run. Below, the categories of each profile (categories.json).")
+    widths(ws, {"C": 34.625, "D": 90.625, "E": 26.625, "F": 9.625, "G": 4})
+    hide_after(ws, 7)
     ws.row_dimensions[4].height = 9.95
-    header(ws, 5, 3, ["Code", "Description", "Value", "Reference", "", ""], HDR_IN, size=12)
-    ws.cell(5, 5).alignment = HCENTER_WRAP
-    row = 6
-    for code, desc, value, nf, editable, ref in spec.PARAMS:
-        ws.cell(row, 3, code)
-        ws.cell(row, 4, desc)
-        ws.cell(row, 5, value)
-        ws.cell(row, 6, ref)
-        style(ws.cell(row, 3), f=font(10, bold=True), al=CENTER)
-        style(ws.cell(row, 4), f=font(9), al=CENTER)
-        style(ws.cell(row, 5), f=font(9), fl=fill(INPUT if editable else FIXED), b=BOX, nf=nf,
-              al=Alignment(horizontal="right" if nf != "@" else "center", vertical="center"))
-        style(ws.cell(row, 6), f=font(9, color=NOTE), al=CENTER)
-        ws.row_dimensions[row].height = 20.1
-        name(wb, code, f"Params!$E${row}")
+    header(ws, RUN_FIRST_ROW - 1, RUN_NAME_COL, ["Field", "Description", "Value"], HDR_IN, size=12)
+    record = example_records("run")[0]
+    row = RUN_FIRST_ROW
+    for column in contract_columns("run"):
+        field, kind = column["name"], column["type"]
+        ws.cell(row, RUN_NAME_COL, field)
+        ws.cell(row, RUN_NAME_COL + 1, column["description"])
+        ws.cell(row, RUN_VALUE_COL, cell_value(record[field], kind))
+        style(ws.cell(row, RUN_NAME_COL), f=font(10, bold=True), al=CENTER)
+        style(ws.cell(row, RUN_NAME_COL + 1), f=font(9), al=CENTER_WRAP)
+        style(ws.cell(row, RUN_VALUE_COL), f=font(9), fl=fill(INPUT), b=BOX, nf=NUMBER_FORMATS.get(kind, "@"),
+              al=HCENTER)
+        ws.row_dimensions[row].height = 30
+        if field in LIST_VALUES:
+            validation = DataValidation(type="list", formula1=LIST_VALUES[field], allow_blank=True,
+                                        showErrorMessage=False)
+            validation.add(ws.cell(row, RUN_VALUE_COL).coordinate)
+            ws.add_data_validation(validation)
+        if field == "profile":
+            name(wb, "RunProfile", f"Run!${get_column_letter(RUN_VALUE_COL)}${row}")
         row += 1
-    param_last = row - 1
+    run_last = row - 1
 
-    row += 1
-    section(ws, row, "Category catalogue (Delegated Regulation (EU) 2015/61)", 8)
-    row += 1
-    ws.cell(row, 3, None)
-    header(ws, row, 3, ["Category", "Description", "Factor", "Type", "Class", "Reference"], HDR_IN)
-    ws.cell(row, 5).alignment = HCENTER_WRAP
-    ws.cell(row, 6).alignment = HCENTER_WRAP
-    ws.cell(row, 7).alignment = HCENTER_WRAP
-    cat_header = row
-    row += 1
-    first = row
-    type_rows: dict[str, list[int]] = {}
-    for code, typ, cls, desc, factor, editable, ref in spec.CATALOGUE:
-        values: list[str | float] = [code, desc, factor, typ, cls, "DR 2015/61 " + ref]
-        for i, v in enumerate(values):
-            ws.cell(row, 3 + i, v)
-        style(ws.cell(row, 3), f=font(10, bold=True), b=BOX, al=CENTER)
-        style(ws.cell(row, 4), f=font(9), b=BOX, al=CENTER)
-        style(ws.cell(row, 5), f=font(9), fl=fill(INPUT if editable else FIXED), b=BOX, nf="0%",
-              al=Alignment(horizontal="right", vertical="center"))
-        style(ws.cell(row, 6), f=font(9), b=BOX, al=HCENTER)
-        style(ws.cell(row, 7), f=font(9), b=BOX, al=HCENTER, nf="@")
-        style(ws.cell(row, 8), f=font(9, color=NOTE), b=BOX, al=CENTER)
-        ws.row_dimensions[row].height = 18
-        type_rows.setdefault(typ, []).append(row)
-        row += 1
-    last = row - 1
-    ws.cell(row, 4, "Factor = haircut for HQLA, outflow rate for OUTFLOW, inflow rate for INFLOW. "
-            "Class = level for HQLA (L1, L1CB, L2A, L2B), cap class for INFLOW (75, 90, EXEMPT).")
-    style(ws.cell(row, 4), f=font(9, italic=True, color=NOTE), al=CENTER)
-    name(wb, "Cat_Code", f"Params!$C${first}:$C${last}")
-    name(wb, "Cat_Factor", f"Params!$E${first}:$E${last}")
-    name(wb, "Cat_Type", f"Params!$F${first}:$F${last}")
-    name(wb, "Cat_Class", f"Params!$G${first}:$G${last}")
-    name(wb, "Cat_Ref", f"Params!$H${first}:$H${last}")
-    for typ, label in (("HQLA", "Cat_HQLA"), ("OUTFLOW", "Cat_Outflow"), ("INFLOW", "Cat_Inflow")):
-        rows = type_rows[typ]
-        name(wb, label, f"Params!$C${rows[0]}:$C${rows[-1]}")
-
-    row += 2
-    section(ws, row, "FX rates (illustrative - replace with market rates)", 5)
-    row += 1
-    header(ws, row, 3, ["FX_Ccy", "Currency", "Units of reporting ccy per 1 unit"], HDR_IN)
-    ws.cell(row, 5).alignment = HCENTER_WRAP
-    row += 1
-    fx_first = row
-    for ccy, label, rate in spec.FX:
-        ws.cell(row, 3, ccy)
-        ws.cell(row, 4, label)
-        ws.cell(row, 5, rate)
-        for c in (3, 4, 5):
-            style(ws.cell(row, c), f=font(10 if c == 3 else 9, bold=c == 3), fl=fill(INPUT), b=BOX, al=CENTER)
-        ws.cell(row, 5).number_format = "0.0000##"
-        ws.row_dimensions[row].height = 18
-        row += 1
-    # spare FX rows
-    for _ in range(5):
-        for c in (3, 4, 5):
-            style(ws.cell(row, c), f=font(9), fl=fill(INPUT), b=BOX, al=CENTER)
-        ws.cell(row, 5).number_format = "0.0000##"
-        row += 1
-    name(wb, "FX_Ccy", f"Params!$C${fx_first}:$C${row - 1}")
-    ws.cell(row, 4, "Add currencies directly below the last row (no blank rows in column C).")
-    style(ws.cell(row, 4), f=font(9, italic=True, color=NOTE), al=CENTER)
+    categories = load_json(CATEGORIES)["profiles"]
+    for profile in ("EU", "BASEL"):
+        for key, label, title in CATALOGUE_KINDS:
+            row += 1
+            section(ws, row, f"{profile} {title}", 6)
+            row += 1
+            header(ws, row, 3, ["Category", "Description", "Locator", "Level"], HDR_IN)
+            row += 1
+            first = row
+            for entry in categories[profile][key]:
+                values = [entry["code"], entry["description"], entry["locator"], entry.get("level", "")]
+                for i, value in enumerate(values):
+                    ws.cell(row, 3 + i, value or None)
+                    style(ws.cell(row, 3 + i), f=font(10 if i == 0 else 9, bold=i == 0), b=BOX,
+                          al=HCENTER if i == 3 else CENTER_WRAP)
+                ws.row_dimensions[row].height = 30
+                row += 1
+            name(wb, f"Cat_{profile}_{label}", f"Run!$C${first}:$C${row - 1}")
     ws.freeze_panes = "B4"
-    return dict(param_first=6, param_last=param_last, cat_header=cat_header)
+    return dict(run_first=RUN_FIRST_ROW, run_last=run_last)
 
 
 INPUT_LAYOUTS: dict[str, InputLayout] = {
     "HQLA": InputLayout(
-        note="One row per holding at market value in its currency. Unwind adjustment: the change in "
-             "holdings if every secured transaction maturing within 30 days unwound (Annex I).",
-        cols=[("AssetID", 15.625, "in", "@"), ("Description", 40.625, "in", "@"),
-              ("Category", 20.625, "in", "@"), ("Ccy", 8.625, "in", "@"),
-              ("Market value", 18.625, "in", "#,##0"), ("Unwind adjustment", 18.625, "in", "#,##0"),
-              ("Level", 9.625, "calc", "@"), ("Haircut", 9.625, "calc", "0%"),
-              ("Value post-haircut (ccy)", 18.625, "calc", "#,##0"),
-              ("Adjusted post-haircut (ccy)", 18.625, "calc", "#,##0"),
-              ("Reference", 30.625, "calc", "@")],
-        catalog="Cat_HQLA"),
+        note="One row per holding, as assets.csv. Amounts in the reporting currency of Run; original_currency "
+             "is the currency of denomination, kept but never used to convert. A blank cell is missing.",
+        file="assets", direction="", catalog="Assets"),
     "Outflows": InputLayout(
-        note="One row per line: the outstanding balance, or the undrawn amount that can be drawn within "
-             "30 days, in its currency.",
-        cols=[("LineID", 15.625, "in", "@"), ("Description", 44.625, "in", "@"),
-              ("Category", 20.625, "in", "@"), ("Ccy", 8.625, "in", "@"),
-              ("Amount", 18.625, "in", "#,##0"), ("Outflow rate", 10.625, "calc", "0%"),
-              ("Weighted outflow (ccy)", 18.625, "calc", "#,##0"), ("Reference", 30.625, "calc", "@")],
-        catalog="Cat_Outflow"),
+        note="One row per item, as the OUTFLOW records of flows.csv; the workbook adds the direction. Amounts "
+             "in the reporting currency. maturity_date, collateral_category and netting_set_id as the contract "
+             "asks.",
+        file="flows", direction="OUTFLOW", catalog="Outflows"),
     "Inflows": InputLayout(
-        note="One row per line: the contractual amount due within 30 days from exposures that are "
-             "performing, in its currency.",
-        cols=[("LineID", 15.625, "in", "@"), ("Description", 44.625, "in", "@"),
-              ("Category", 20.625, "in", "@"), ("Ccy", 8.625, "in", "@"),
-              ("Amount", 18.625, "in", "#,##0"), ("Inflow rate", 10.625, "calc", "0%"),
-              ("Cap class", 9.625, "calc", "@"), ("Weighted inflow (ccy)", 18.625, "calc", "#,##0"),
-              ("Reference", 30.625, "calc", "@")],
-        catalog="Cat_Inflow"),
+        note="One row per item, as the INFLOW records of flows.csv; the workbook adds the direction. Amounts in "
+             "the reporting currency; an inflow needs its maturity_date.",
+        file="flows", direction="INFLOW", catalog="Inflows"),
 }
+COLUMN_WIDTHS = {"id": 18.625, "code": 34.625, "amount": 18.625, "currency": 18.625, "flag": 18.625,
+                 "date": 14.625}
 
 
-def lookup(range_name: str, r: int) -> str:
-    return f'IFERROR(INDEX({range_name},MATCH($E{r},Cat_Code,0)),"?")'
-
-
-def derived_formulas(sheet: str, r: int) -> dict[int, str]:
-    guard = f'$E{r}=""'
-    if sheet == "HQLA":
-        return {
-            9: f'=IF({guard},"",{lookup("Cat_Class", r)})',
-            10: f'=IF({guard},"",{lookup("Cat_Factor", r)})',
-            11: f'=IF(OR({guard},$G{r}=""),"",IFERROR($G{r}*(1-$J{r}),""))',
-            12: f'=IF(OR({guard},$G{r}=""),"",IFERROR(($G{r}+N($H{r}))*(1-$J{r}),""))',
-            13: f'=IF({guard},"",{lookup("Cat_Ref", r)})',
-        }
-    if sheet == "Outflows":
-        return {
-            8: f'=IF({guard},"",{lookup("Cat_Factor", r)})',
-            9: f'=IF(OR({guard},$G{r}=""),"",IFERROR($G{r}*$H{r},""))',
-            10: f'=IF({guard},"",{lookup("Cat_Ref", r)})',
-        }
-    return {
-        8: f'=IF({guard},"",{lookup("Cat_Factor", r)})',
-        9: f'=IF({guard},"",{lookup("Cat_Class", r)})',
-        10: f'=IF(OR({guard},$G{r}=""),"",IFERROR($G{r}*$H{r},""))',
-        11: f'=IF({guard},"",{lookup("Cat_Ref", r)})',
-    }
-
-
-def build_input(wb: Workbook, ws: Worksheet, sheet: str, rows: Sequence[Sequence[str | float]]) -> int:
+def build_input(wb: Workbook, ws: Worksheet, sheet: str) -> int:
     layout = INPUT_LAYOUTS[sheet]
-    cols = layout["cols"]
-    last_col = 2 + len(cols)
-    bands(ws, sheet, last_col)
-    widths(ws, {get_column_letter(3 + i): w for i, (_, w, _, _) in enumerate(cols)})
+    cols = [c for c in contract_columns(layout["file"]) if c["name"] != "direction"]
+    last_col = INPUT_FIRST_COL - 1 + len(cols)
+    bands(ws, sheet, last_col + 2)
+    widths(ws, {get_column_letter(INPUT_FIRST_COL + i): COLUMN_WIDTHS.get(c["type"], 18.625)
+                for i, c in enumerate(cols)})
     ws["C3"] = layout["note"]
     ws.merge_cells("C3:D3")
     style(ws["C3"], f=font(8, italic=True, color=NOTE), al=Alignment(vertical="center", wrap_text=True))
-    hr = 4
-    ws.row_dimensions[hr].height = 50.1
-    for i, (label, _, kind, _) in enumerate(cols):
-        cell = ws.cell(hr, 3 + i, label)
-        style(cell, f=font(11, bold=True, color="FFFFFF"), fl=fill(HDR_IN if kind == "in" else HDR_OUT),
-              b=BOX, al=HCENTER_WRAP if i > 1 else CENTER_WRAP)
-    first = hr + 1
+    hr = INPUT_HEADER_ROW
+    ws.row_dimensions[hr].height = 30
+    for i, column in enumerate(cols):
+        cell = ws.cell(hr, INPUT_FIRST_COL + i, column["name"])
+        style(cell, f=font(11, bold=True, color="FFFFFF"), fl=fill(HDR_IN), b=BOX, al=HCENTER_WRAP)
+    records = [r for r in example_records(layout["file"])
+               if not layout["direction"] or r["direction"] == layout["direction"]]
+    first = INPUT_FIRST_ROW
     for k in range(INPUT_ROWS):
         r = first + k
         ws.row_dimensions[r].height = 20.1
-        values = rows[k] if k < len(rows) else None
-        formulas = derived_formulas(sheet, r)
-        for i, (label, _, kind, nf) in enumerate(cols):
-            c = 3 + i
-            target = ws.cell(r, c)
+        for i, column in enumerate(cols):
+            target = ws.cell(r, INPUT_FIRST_COL + i)
             assert isinstance(target, Cell)
-            if kind == "in":
-                if values is not None and i < len(values):
-                    v = values[i]
-                    target.value = v if not (label == "Unwind adjustment" and v == 0) else None
-                style(target, f=font(9), fl=fill(INPUT), b=BOX, nf=nf,
-                      al=HCENTER if label in ("Ccy", "Category") else CENTER)
-            else:
-                target.value = formulas.get(c)
-                style(target, f=font(9, color=NOTE), fl=fill(DERIVED), b=BOX, nf=nf,
-                      al=HCENTER if nf in ("@", "0%") and label != "Reference" else CENTER)
+            if k < len(records):
+                target.value = cell_value(records[k][column["name"]], column["type"])
+            style(target, f=font(9), fl=fill(INPUT), b=BOX, nf=NUMBER_FORMATS.get(column["type"], "@"),
+                  al=CENTER if column["type"] in ("amount", "id") else HCENTER)
     last = first + INPUT_ROWS - 1
-    dv_cat = DataValidation(type="list", formula1=layout["catalog"], allow_blank=True,
-                            showErrorMessage=False)
-    dv_cat.add(f"E{first}:E{last}")
-    dv_ccy = DataValidation(type="list", formula1="FX_Ccy", allow_blank=True, showErrorMessage=False)
-    dv_ccy.add(f"F{first}:F{last}")
-    ws.add_data_validation(dv_cat)
-    ws.add_data_validation(dv_ccy)
+    profile_list = f'INDIRECT("Cat_"&RunProfile&"_{layout["catalog"]}")'
+    collateral_list = 'INDIRECT("Cat_"&RunProfile&"_Assets")'
+    for i, column in enumerate(cols):
+        letter = get_column_letter(INPUT_FIRST_COL + i)
+        formula = (profile_list if column["name"] == "category" else
+                   collateral_list if column["name"] == "collateral_category" else
+                   LIST_VALUES.get(column["name"]))
+        if formula:
+            validation = DataValidation(type="list", formula1=formula, allow_blank=True, showErrorMessage=False)
+            validation.add(f"{letter}{first}:{letter}{last}")
+            ws.add_data_validation(validation)
     ws.auto_filter.ref = f"C{hr}:{get_column_letter(last_col)}{last}"
-    red = Font(color="9C0006")
-    ws.conditional_formatting.add(f"I{first}:{get_column_letter(last_col)}{last}",
-                                  formula_rule(f'$I{first}="?"' if sheet == "HQLA" else f'$H{first}="?"',
-                                              font=red))
-    ws.freeze_panes = "E5"
+    ws.freeze_panes = "D5"
     return last_col
 
 
@@ -462,7 +429,7 @@ def build_results(wb: Workbook, ws: Worksheet) -> int:
     last_col = 2 + len(RESULTS_COLS)
     bands(ws, "Results", last_col)
     widths(ws, {get_column_letter(3 + i): w for i, (_, w, _) in enumerate(RESULTS_COLS)})
-    ws["C4"] = "No results yet: press Run LCR."
+    ws["C4"] = "No results: the calculation on the input contract comes with #257."
     ws["C5"] = "Amounts in the reporting currency. Scope = currency of the lines, or TOTAL."
     for a in ("C4", "C5"):
         style(ws[a], f=font(10, italic=True, color=STATUS), al=CENTER)
@@ -483,7 +450,7 @@ def build_results(wb: Workbook, ws: Worksheet) -> int:
     red = Font(color="9C0006")
     ws.conditional_formatting.add(rng, formula_rule(f'LEFT($W{hr + 1},10)="INCOMPLETE"', font=red))
     ws.conditional_formatting.add(f"U{hr + 1}:U{hr + OUTPUT_ROWS}",
-                                  formula_rule(f'AND(ISNUMBER($U{hr + 1}),$U{hr + 1}<LCRRequirement)',
+                                  formula_rule(f'AND(ISNUMBER($U{hr + 1}),$U{hr + 1}<1)',
                                               font=Font(color="9C0006", bold=True)))
     ws.conditional_formatting.add(f"Z{hr + 1}:Z{hr + OUTPUT_ROWS}",
                                   formula_rule(f'$Z{hr + 1}="DIFF"', font=red,
@@ -528,8 +495,8 @@ CHECKS_COLS: list[OutputColumn] = [("Severity", 12.75, "@"), ("Sheet", 12.75, "@
 def build_checks(wb: Workbook, ws: Worksheet) -> int:
     last_col = build_table_output(
         wb, ws, "Checks", CHECKS_COLS,
-        "ERROR: input rejected; the line is excluded and the LCR of its scope is withheld (INCOMPLETE). "
-        "WARNING: accepted with an assumption. INFO: information only.")
+        "ERROR: a finding of the input contract; any finding rejects the whole run. INFO: the outcome, the "
+        "fingerprint and the reconciliation totals of the last validation.")
     red, amber = Font(color="9C0006"), Font(color="9C5700")
     rng = f"C6:{get_column_letter(last_col)}{5 + OUTPUT_ROWS}"
     ws.conditional_formatting.add(rng, formula_rule('$C6="ERROR"', font=red))
@@ -541,8 +508,8 @@ def build_checks(wb: Workbook, ws: Worksheet) -> int:
 def build_linecalc(wb: Workbook, ws: Worksheet) -> int:
     last_col = build_table_output(
         wb, ws, "LineCalc", LINECALC_COLS,
-        "One row per input line, in input order. Weighted = amount x (1 - haircut) for HQLA, "
-        "amount x rate for flows; adjusted weighted includes the unwind adjustment (HQLA only).")
+        "One row per input line with its factor and weighted amount; empty until the calculation comes "
+        "back with #257.")
     ws.conditional_formatting.add(f"C6:{get_column_letter(last_col)}{5 + OUTPUT_ROWS}",
                                   formula_rule('LEFT($Q6,8)="EXCLUDED"', font=Font(color="9C0006")))
     ws.freeze_panes = "F6"
@@ -550,21 +517,21 @@ def build_linecalc(wb: Workbook, ws: Worksheet) -> int:
 
 
 def build_readme(wb: Workbook, ws: Worksheet) -> None:
-    bands(ws, "README", 5, "Conventions, methodology summary, scope and limitations of the K-LCR prototype.")
+    bands(ws, "README", 5, "Conventions, the methodology of the prototype calculation, scope and limitations.")
     widths(ws, {"C": 30, "D": 130, "E": 4.75})
     hide_after(ws, 5)
     ws.row_dimensions[4].height = 9.95
     blocks = [
         ("Conventions", [
-            ("Amounts", "Unscaled amounts in the currency of the line on the input sheets; in the reporting "
-             "currency (Params, ReportingCcy) on Results and LineCalc, converted with the FX table on Params."),
+            ("Input contract", "The input sheets hold the columns of docs/methodology/DATA_CONTRACT.md: Run "
+             "is run.csv, HQLA is assets.csv, Outflows and Inflows are flows.csv. Validate inputs writes them out "
+             "as those files, so they get the findings of the files."),
+            ("Amounts", "Unscaled amounts in the reporting currency of the run (A02); original_currency is kept "
+             "and shown, never used to convert. Numbers and dates are read without the Windows locale."),
             ("Rates", "Haircuts, outflow and inflow rates are decimals shown as percentages."),
-            ("Colours", "Yellow: input. Grey on Params: regulatory value. Light grey on the input sheets: "
-             "derived for display only; the engine recomputes everything from the inputs and Params."),
-            ("Scopes", "Each currency used by a line is a scope, and TOTAL covers every line. Per-currency "
-             "figures apply the same formulas to the lines of that currency only."),
+            ("Colours", "Yellow: input. Navy headers: input columns; blue headers: outputs."),
         ]),
-        ("Methodology", [
+        ("Methodology of the prototype calculation, stopped until #257", [
             ("Liquidity buffer", "Annex I (as amended by DR 2018/1620): buffer = L1 + L2A + L2B - MIN(L1 + L2A + "
              "L2B; excess), with L1 including EHQCB, every amount post-haircut."),
             ("Excess liquid assets", "Excess = S - MIN(S; A1/0.30; (A1 + A1CB)/0.60; (A1 + A1CB + A2A)/0.85), "
@@ -574,10 +541,10 @@ def build_readme(wb: Workbook, ws: Worksheet) -> None:
             ("Net liquidity outflow", "Annex II: NLO = TO - MIN(FEI; TO) - MIN(IHC; 0.90 x MAX(TO - FEI; 0)) - "
              "MIN(IC; 0.75 x MAX(TO - FEI - IHC/0.90; 0)), with FEI, IHC and IC the weighted inflows of cap "
              "class EXEMPT, 90 and 75."),
-            ("Ratio", "LCR = liquidity buffer / NLO; surplus = buffer - LCRRequirement x NLO. No ratio when NLO is "
+            ("Ratio", "LCR = liquidity buffer / NLO; surplus = buffer - 100% x NLO. No ratio when NLO is "
              "zero."),
-            ("Completeness", "A line with an error is excluded and listed on Checks; with WithholdIncomplete = "
-             "TRUE the buffer, NLO and LCR of every scope it belongs to are withheld (status INCOMPLETE)."),
+            ("Completeness", "A run with any finding of the input contract is rejected as a whole: no figure is "
+             "produced, and the findings are listed on Checks."),
             ("Formula check", "The last columns of Results recompute the buffer and NLO with worksheet formulas "
              "from the component columns; Check = OK when both agree with the engine within 0.01."),
         ]),
@@ -587,8 +554,8 @@ def build_readme(wb: Workbook, ws: Worksheet) -> None:
             ("Not modelled", "CIU look-through (Art. 15), inflows and outflows within a group or IPS beyond the "
              "EXEMPT and 90 classes (Art. 29, 34), collateral swaps (Art. 28(4)), alternative liquidity "
              "approaches (Art. 19), significant-currency thresholds (CRR Art. 415(2))."),
-            ("Data", "The inputs are illustrative. Results are for analysis and do not replace the supervisory "
-             "reporting of templates C 72-C 76."),
+            ("Data", "The inputs are synthetic: the run tests/contract/eu-valid. Results are for analysis and do "
+             "not replace the supervisory reporting of templates C 72-C 76."),
         ]),
         ("Sources", [
             ("Regulation", "Commission Delegated Regulation (EU) 2015/61, consolidated text as amended by "
@@ -622,10 +589,12 @@ NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 REL_DRAWING = NS_R + "/drawing"
 REL_HYPERLINK = NS_R + "/hyperlink"
 
+INPUT_BUTTONS = [("Run LCR", "RunLCR"), ("Validate inputs", "ValidateInputs"),
+                 ("Validate folder", "ValidateFolder"), ("Clear outputs", "ClearOutputs")]
 BUTTONS = {
-    "HQLA": [("Run LCR", "RunLCR"), ("Validate inputs", "ValidateInputs"), ("Clear outputs", "ClearOutputs")],
-    "Outflows": [("Run LCR", "RunLCR"), ("Validate inputs", "ValidateInputs"), ("Clear outputs", "ClearOutputs")],
-    "Inflows": [("Run LCR", "RunLCR"), ("Validate inputs", "ValidateInputs"), ("Clear outputs", "ClearOutputs")],
+    "HQLA": INPUT_BUTTONS,
+    "Outflows": INPUT_BUTTONS,
+    "Inflows": INPUT_BUTTONS,
     "Results": [("Run LCR", "RunLCR"), ("Clear outputs", "ClearOutputs"), ("Self-test", "RunSelfTest")],
 }
 BUTTON_COL = {"HQLA": 4, "Outflows": 4, "Inflows": 4, "Results": 3}
@@ -814,10 +783,10 @@ def build(out: Path = OUT) -> dict[str, int]:
         ws.sheet_view.showGridLines = False
         sheets[nm] = ws
     build_home(wb, sheets["Home"])
-    layout = build_params(wb, sheets["Params"])
-    build_input(wb, sheets["HQLA"], "HQLA", spec.HQLA)
-    build_input(wb, sheets["Outflows"], "Outflows", spec.OUTFLOWS)
-    build_input(wb, sheets["Inflows"], "Inflows", spec.INFLOWS)
+    layout = build_run(wb, sheets["Run"])
+    build_input(wb, sheets["HQLA"], "HQLA")
+    build_input(wb, sheets["Outflows"], "Outflows")
+    build_input(wb, sheets["Inflows"], "Inflows")
     build_results(wb, sheets["Results"])
     build_linecalc(wb, sheets["LineCalc"])
     build_checks(wb, sheets["Checks"])

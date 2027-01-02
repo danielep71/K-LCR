@@ -1,233 +1,524 @@
 Attribute VB_Name = "M_Main"
-'==============================================================================
+
+Option Explicit
+
+'
+'-------------------------------------------------------------------------------
 ' MODULE: M_Main
-'------------------------------------------------------------------------------
+'-------------------------------------------------------------------------------
 ' PURPOSE
-'   Command macros of the K-LCR workbook and their automation entry points:
-'   read Params and the input sheets, validate every line, aggregate the
-'   weighted amounts per scope (each currency and TOTAL), call CORE_Engine
-'   for the buffer, the net liquidity outflow and the ratio, and write
-'   Results, LineCalc and Checks.
+'   The commands of the workbook and their unattended forms: validate the
+'   input sheets or a run folder against the input contract, write the
+'   findings and the reconciliation on Checks, and stop Run LCR until the
+'   calculation is rebuilt
 '
-' PUBLIC SURFACE
-'   RunLCR, ValidateInputs, ClearOutputs     Buttons on the sheets
-'   AutomationRun, AutomationValidate        Silent runs; return the summary
-'
-' DEPENDENCIES
-'   CORE_Config (layout, codes), CORE_Engine (regulatory aggregates).
-'
-' STATE OWNERSHIP
-'   Reads Params, HQLA, Outflows, Inflows; writes the data rows of Results,
-'   LineCalc and Checks and the status cells of Results. Changes
-'   ScreenUpdating, Calculation and EnableEvents for the duration of an
-'   operation and restores them. Module state holds the parameters and lines
-'   of the operation in progress only; every operation resets it.
-'
-' ERROR POLICY
-'   Input problems are findings on Checks, not errors. Unexpected errors are
-'   shown in a message box by the button macros and re-raised by the
-'   automation entry points, after the Excel state has been restored.
-'
-' COMPATIBILITY
-'   Excel VBA, Windows 64-bit primary target; no references beyond the
-'   defaults; no Scripting.Dictionary (Collection keys only).
-'
-' UPDATED
-'   2026-11-13
-'
-' AUTHOR
-'   Daniele Penza
-'==============================================================================
-
-'------------------------------------------------------------------------------
-' MODULE SETTINGS
-'------------------------------------------------------------------------------
-    'Require explicit declarations.
-    Option Explicit
-
-'------------------------------------------------------------------------------
-' MODULE STATE
-'------------------------------------------------------------------------------
-    'Checks lines of the operation in progress.
-        Private mCheckData()       As Variant       '(1 To CHK_WIDTH, 1 To capacity)
-        Private mCheckCount        As Long          'Lines written so far
-        Private mErrorCount        As Long          'ERROR lines
-        Private mWarningCount      As Long          'WARNING lines
-    'Parameters.
-        Private mParamValue        As Collection    'Code -> cell value
-        Private mParamRow          As Collection    'Code -> row on Params
-        Private mParamsValid       As Boolean       'False stops the calculation
-        Private mAsOfDate          As Date
-        Private mReportingCcy      As String
-        Private mRequirement       As Double        'Minimum LCR, 1 = 100%
-        Private mShareL1exCB       As Double
-        Private mShareL1           As Double
-        Private mShareL2B          As Double
-        Private mCapStandard       As Double
-        Private mCapHigher         As Double
-        Private mWithhold          As Boolean
-    'Category catalogue.
-        Private mCatIndex          As Collection    'Code -> index
-        Private mCatCode()         As String
-        Private mCatType()         As String
-        Private mCatClass()        As String
-        Private mCatFactor()       As Double
-        Private mCatCount          As Long
-    'FX table.
-        Private mFxIndex           As Collection    'Currency -> index
-        Private mFxCcy()           As String
-        Private mFxRate()          As Double        'Units of reporting ccy per unit
-        Private mFxCount           As Long
-    'Input lines of every input sheet, in sheet and row order.
-        Private mLineCount         As Long
-        Private mLineSheet()       As String
-        Private mLineRow()         As Long
-        Private mLineID()          As String
-        Private mLineCategory()    As String
-        Private mLineType()        As String        'HQLA, OUTFLOW, INFLOW
-        Private mLineClass()       As String        'Level or cap class
-        Private mLineCcy()         As String
-        Private mLineAmount()      As Variant       'Double, or Empty when invalid
-        Private mLineUnwind()      As Variant       'Double (HQLA), or Empty
-        Private mLineFactor()      As Variant       'Double, or Empty when unknown
-        Private mLineCcyValid()    As Boolean
-        Private mLineValid()       As Boolean
-        Private mLineStatus()      As String
-    'Scopes: each currency used by a line, then TOTAL.
-        Private mScopeCount        As Long
-        Private mScopeName()       As String
-        Private mScopeIndex        As Collection    'Scope -> index
-        Private mAcc()             As Double        '(1 To scopes, 1 To ACC_WIDTH)
-
-'------------------------------------------------------------------------------
-'                              COMMAND MACROS
-'------------------------------------------------------------------------------
-
-Public Sub RunLCR()
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Button "Run LCR": validate, calculate and write every output sheet.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim Summary            As String    'Outcome shown to the user
-
-        Summary = ExecuteOperation(True, False)
-End Sub
-
-
-Public Sub ValidateInputs()
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Button "Validate inputs": write every finding on Checks without
-'   calculating; Results and LineCalc are left unchanged.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim Summary            As String    'Outcome shown to the user
-
-        Summary = ExecuteOperation(False, False)
-End Sub
-
-
-Public Sub ClearOutputs()
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Button "Clear outputs": empty the data rows of Results, LineCalc and
-'   Checks and reset the Results status cells. Formats are kept.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim SavedScreen        As Boolean   'ScreenUpdating before the operation
-
-        SavedScreen = Application.ScreenUpdating
-        Application.ScreenUpdating = False
-        On Error GoTo Failed
-        ClearOutputArea
-        Application.ScreenUpdating = SavedScreen
-        Exit Sub
-Failed:
-        Application.ScreenUpdating = SavedScreen
-        MsgBox "Clear outputs failed: " & Err.Description, vbExclamation, "K-LCR"
-End Sub
-
-
-Public Function AutomationRun() As String
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Silent "Run LCR" for scripts and tests: no message box.
-'
-' RETURNS
-'   The summary written to Results!C5.
-'
-' ERROR POLICY
-'   Re-raises any unexpected error after the Excel state is restored.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-        AutomationRun = ExecuteOperation(True, True)
-End Function
-
-
-Public Function AutomationValidate() As String
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Silent "Validate inputs" for scripts and tests.
-'
-' RETURNS
-'   The validation summary.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-        AutomationValidate = ExecuteOperation(False, True)
-End Function
-
-
-'------------------------------------------------------------------------------
-'                                OPERATION
-'------------------------------------------------------------------------------
-
-Private Function ExecuteOperation( _
-    ByVal Calculate As Boolean, _
-    ByVal Silent As Boolean) _
-    As String
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Run one validation or calculation from start to end with the Excel state
-'   captured and restored.
+' WHY THIS EXISTS
+'   The buttons of the sheets call these procedures. The prototype's
+'   calculation read sheets that the input contract does not describe; I
+'   decided under #259 to restructure the input sheets to the contract now,
+'   and its calculation is stopped until #257 rebuilds the core on the
+'   validated input
 '
 ' INPUTS
-'   Calculate  True to calculate and write the outputs; False to validate
-'   Silent     True to suppress message boxes and re-raise errors
+'   None at module level
 '
 ' RETURNS
-'   A one-line summary of the outcome.
+'   Nothing at module level
+'
+' BEHAVIOR
+'   Provides:
+'     - RunLCR, ValidateInputs, ValidateFolder, ClearOutputs: the buttons
+'     - AutomationRun, AutomationValidate, AutomationValidateFolder: the
+'       same without a dialog or a message box, for scripts and tests;
+'       each returns its summary
+'   A validation takes the three files as bytes, from the sheets through
+'   LCR_Excel_Sheets or from a folder through LCR_Excel_Files, validates
+'   them with LCR_API_InputContract and writes on Checks the outcome, the
+'   file digests, the fingerprint, every finding with the sheet and row
+'   it comes from, and the reconciliation totals. Any finding rejects the
+'   whole run. Results and LineCalc are emptied by every command, so that
+'   no earlier figure looks current
 '
 ' ERROR POLICY
-'   Preserves the primary error across cleanup (house style); shows it when
-'   not Silent, re-raises it when Silent.
+'   A finding is a result, written on Checks. A host failure, such as a
+'   missing sheet or an unreadable file, or any unexpected error, is shown
+'   in a message box by the buttons and raised again by the unattended
+'   forms, after the Excel settings have been restored
 '
-' STATE OWNERSHIP
-'   ScreenUpdating, Calculation and EnableEvents, restored on every path.
+' DEPENDENCIES
+'   LCR_Excel_Layout, LCR_Excel_Sheets, LCR_Excel_Files,
+'   LCR_API_InputContract, LCR_API_Contract
+'
+' NOTES
+'   The architecture moves these commands to LCR_Excel_Commands with #257
+'   (docs/ARCHITECTURE.md). The Self-test button of Results runs
+'   TEST_Engine, the unit test of the prototype's CORE_Engine
 '
 ' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim SavedCalculation   As Long      'Calculation mode before the operation
-    Dim SavedScreen        As Boolean   'ScreenUpdating before the operation
-    Dim SavedEvents        As Boolean   'EnableEvents before the operation
-    Dim StateCaptured      As Boolean   'True once the three were read
-    Dim Summary            As String    'Outcome
-    Dim ErrNumber          As Long      'Primary error number; 0 for none
-    Dim ErrSource          As String    'Primary error source
-    Dim ErrDescription     As String    'Primary error description
+'   2027-01-02
+'-------------------------------------------------------------------------------
 
-        On Error GoTo Failed
+'-------------------------------------------------------------------------------
+' PRIVATE CONSTANTS
+'-------------------------------------------------------------------------------
+    'The operations of ExecuteOperation
+    Private Const OPERATION_RUN         As Long = 1         'Run LCR: validate the sheets, then stop
+    Private Const OPERATION_SHEETS      As Long = 2         'Validate the input sheets
+    Private Const OPERATION_FOLDER      As Long = 3         'Validate a run folder
+
+    'Severities and codes of the lines written on Checks
+    Private Const SEVERITY_ERROR        As String = "ERROR"             'A finding of the input contract
+    Private Const SEVERITY_INFO         As String = "INFO"              'Outcome, digest or total
+    Private Const CODE_VALIDATION       As String = "VALIDATION"        'The outcome and the fingerprint
+    Private Const CODE_DIGEST           As String = "DIGEST"            'The SHA-256 of one file
+    Private Const CODE_TOTAL            As String = "RECONCILIATION"    'One reconciliation total
+
+    'Texts shown to the user
+    Private Const MESSAGE_TITLE         As String = "K-LCR"             'Title of every message box
+    Private Const RUN_STOPPED           As String = "The calculation on the input contract comes with #257; " & _
+                                                    "no figure was written."    'Why Run LCR stops
+    Private Const RESULTS_EMPTY         As String = "No results: the calculation on the input contract " & _
+                                                    "comes with #257."          'Results status when cleared
+
+    'The folder picker of Application.FileDialog (msoFileDialogFolderPicker)
+    Private Const FOLDER_PICKER         As Long = 4         'Office constant, written as its value
+
+
+'
+'-------------------------------------------------------------------------------
+'
+'                                    BUTTONS
+'
+'-------------------------------------------------------------------------------
+'
+
+Public Sub RunLCR()
+
+'
+'-------------------------------------------------------------------------------
+'                                  RUN THE LCR
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Button Run LCR: validates the input sheets, then stops with a message
+'   that the calculation comes with #257
+'
+' INPUTS
+'   None
+'
+' RETURNS
+'   Nothing
+'
+' ERROR POLICY
+'   ExecuteOperation shows any failure in a message box
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' RUN
+'-------------------------------------------------------------------------------
+    'Validate the sheets and report that the calculation is stopped
+        ExecuteOperation OPERATION_RUN, vbNullString, False
+
+End Sub
+
+Public Sub ValidateInputs()
+
+'
+'-------------------------------------------------------------------------------
+'                           VALIDATE THE INPUT SHEETS
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Button Validate inputs: validates the Run, HQLA, Outflows and Inflows
+'   sheets and writes the outcome on Checks
+'
+' INPUTS
+'   None
+'
+' RETURNS
+'   Nothing
+'
+' ERROR POLICY
+'   ExecuteOperation shows any failure in a message box
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' VALIDATE
+'-------------------------------------------------------------------------------
+    'Validate the sheets
+        ExecuteOperation OPERATION_SHEETS, vbNullString, False
+
+End Sub
+
+Public Sub ValidateFolder()
+
+'
+'-------------------------------------------------------------------------------
+'                             VALIDATE A RUN FOLDER
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Button Validate folder: asks for a folder and validates its run.csv,
+'   assets.csv and flows.csv
+'
+' WHY THIS EXISTS
+'   The input contract describes files: a run prepared outside the
+'   workbook is validated as it is, without being copied onto the sheets
+'
+' INPUTS
+'   None
+'
+' RETURNS
+'   Nothing
+'
+' BEHAVIOR
+'   Shows the folder dialog; does nothing when it is cancelled; otherwise
+'   validates the folder chosen
+'
+' ERROR POLICY
+'   A failure of the dialog or of the validation is shown in a message box
+'
+' DEPENDENCIES
+'   Application.FileDialog, ExecuteOperation
+'
+' NOTES
+'   The folder's path is neither written on a sheet nor kept
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "M_Main.ValidateFolder"
+
+    Dim Folder                  As String       'The folder chosen; vbNullString when cancelled
+
+'-------------------------------------------------------------------------------
+' INITIALIZE
+'-------------------------------------------------------------------------------
+    'Show a failure of the dialog to the user
+        On Error GoTo ErrorHandler
+
+'-------------------------------------------------------------------------------
+' ASK FOR THE FOLDER
+'-------------------------------------------------------------------------------
+    'Let the user choose one folder
+        With Application.FileDialog(FOLDER_PICKER)
+            .Title = "Select the folder with run.csv, assets.csv and flows.csv"
+            .AllowMultiSelect = False
+            If .Show = -1 Then
+                Folder = .SelectedItems(1)
+            End If
+        End With
+
+'-------------------------------------------------------------------------------
+' VALIDATE
+'-------------------------------------------------------------------------------
+    'Validate the folder chosen; a cancelled dialog does nothing
+        If Len(Folder) > 0 Then
+            ExecuteOperation OPERATION_FOLDER, Folder, False
+        End If
+
+'-------------------------------------------------------------------------------
+' EXIT PROCEDURE
+'-------------------------------------------------------------------------------
+    'Leave before the error handler
+        Exit Sub
+
+'-------------------------------------------------------------------------------
+' ERROR HANDLER
+'-------------------------------------------------------------------------------
+ErrorHandler:
+    'Show the failure
+        MsgBox "The folder could not be selected: " & Err.Description, vbExclamation, MESSAGE_TITLE
+
+End Sub
+
+Public Sub ClearOutputs()
+
+'
+'-------------------------------------------------------------------------------
+'                               CLEAR THE OUTPUTS
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Button Clear outputs: empties the rows of Results, LineCalc and Checks
+'   and resets the status of Results; formats are kept
+'
+' WHY THIS EXISTS
+'   The user can empty the outputs without validating anything
+'
+' INPUTS
+'   None
+'
+' RETURNS
+'   Nothing
+'
+' BEHAVIOR
+'   Freezes the screen, clears every output, then restores the screen
+'
+' ERROR POLICY
+'   A failure is shown in a message box, after ScreenUpdating is restored
+'
+' DEPENDENCIES
+'   ClearOutputArea
+'
+' NOTES
+'   None
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "M_Main.ClearOutputs"
+
+    Dim SavedScreen             As Boolean      'ScreenUpdating before the command
+    Dim ErrorDescription        As String       'Description of a failure
+
+'-------------------------------------------------------------------------------
+' INITIALIZE
+'-------------------------------------------------------------------------------
+    'Keep the screen still while clearing
+        SavedScreen = Application.ScreenUpdating
+        On Error GoTo ErrorHandler
+        Application.ScreenUpdating = False
+
+'-------------------------------------------------------------------------------
+' CLEAR
+'-------------------------------------------------------------------------------
+    'Empty every output
+        ClearOutputArea
+
+'-------------------------------------------------------------------------------
+' EXIT PROCEDURE
+'-------------------------------------------------------------------------------
+    'Restore the screen
+        Application.ScreenUpdating = SavedScreen
+        Exit Sub
+
+'-------------------------------------------------------------------------------
+' ERROR HANDLER
+'-------------------------------------------------------------------------------
+ErrorHandler:
+    'Capture the failure, restore the screen and show it
+        ErrorDescription = Err.Description
+        Application.ScreenUpdating = SavedScreen
+        MsgBox "Clear outputs failed: " & ErrorDescription, vbExclamation, MESSAGE_TITLE
+
+End Sub
+
+'
+'-------------------------------------------------------------------------------
+'
+'                              UNATTENDED COMMANDS
+'
+'-------------------------------------------------------------------------------
+'
+
+Public Function AutomationRun() As String
+
+'
+'-------------------------------------------------------------------------------
+'                            RUN THE LCR UNATTENDED
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Run LCR without a message box, for scripts and tests
+'
+' INPUTS
+'   None
+'
+' RETURNS
+'   The summary, which begins with "Run stopped:"
+'
+' ERROR POLICY
+'   Raises any failure again after the Excel settings are restored
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Run silently
+        AutomationRun = ExecuteOperation(OPERATION_RUN, vbNullString, True)
+
+End Function
+
+Public Function AutomationValidate() As String
+
+'
+'-------------------------------------------------------------------------------
+'                     VALIDATE THE INPUT SHEETS UNATTENDED
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Validate inputs without a message box, for scripts and tests
+'
+' INPUTS
+'   None
+'
+' RETURNS
+'   The summary of the validation
+'
+' ERROR POLICY
+'   Raises any failure again after the Excel settings are restored
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Validate silently
+        AutomationValidate = ExecuteOperation(OPERATION_SHEETS, vbNullString, True)
+
+End Function
+
+Public Function AutomationValidateFolder( _
+    ByVal Folder As String) As String
+'
+'-------------------------------------------------------------------------------
+'                       VALIDATE A RUN FOLDER UNATTENDED
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Validate folder without a dialog or a message box, for scripts and
+'   tests
+'
+' INPUTS
+'   Folder
+'     The run folder, with or without a final separator
+'
+' RETURNS
+'   The summary of the validation
+'
+' ERROR POLICY
+'   Raises any failure again after the Excel settings are restored
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Validate the folder silently
+        AutomationValidateFolder = ExecuteOperation(OPERATION_FOLDER, Folder, True)
+
+End Function
+
+'
+'-------------------------------------------------------------------------------
+'
+'                                   OPERATION
+'
+'-------------------------------------------------------------------------------
+'
+
+Private Function ExecuteOperation( _
+    ByVal Operation As Long, _
+    ByVal Folder As String, _
+    ByVal Silent As Boolean) As String
+'
+'-------------------------------------------------------------------------------
+'                          RUN ONE COMMAND TO ITS END
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Runs one validation, of the sheets or of a folder, with the Excel
+'   settings captured and restored, and writes its outcome
+'
+' WHY THIS EXISTS
+'   Every command reads, validates and writes in the same way, and must
+'   restore ScreenUpdating, EnableEvents and Calculation on every path
+'
+' INPUTS
+'   Operation
+'     OPERATION_RUN, OPERATION_SHEETS or OPERATION_FOLDER
+'
+'   Folder
+'     The run folder for OPERATION_FOLDER; ignored otherwise
+'
+'   Silent
+'     True for no message box, with a failure raised again
+'
+' RETURNS
+'   The summary of the outcome
+'
+' BEHAVIOR
+'   Takes the three files as bytes, validates them, empties the outputs,
+'   writes the outcome on Checks and its summary as the status of Results,
+'   then tells the user, unless Silent
+'
+' ERROR POLICY
+'   Keeps the first error across the restore of the settings; shows it
+'   unless Silent, raises it again when Silent
+'
+' DEPENDENCIES
+'   LCR_Excel_Sheets_SheetsToRunFiles, LCR_Excel_Files_ReadRunFiles,
+'   LCR_API_InputContract_ValidateInput, WriteChecks, ClearOutputArea
+'
+' NOTES
+'   Run LCR validates exactly as Validate inputs does; only its summary
+'   differs, because no calculation follows
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "M_Main.ExecuteOperation"
+
+    Dim SavedCalculation        As Long         'Calculation before the command
+    Dim SavedScreen             As Boolean      'ScreenUpdating before the command
+    Dim SavedEvents             As Boolean      'EnableEvents before the command
+    Dim StateCaptured           As Boolean      'True once the three are read
+    Dim RunPresent              As Boolean      'run.csv exists
+    Dim AssetsPresent           As Boolean      'assets.csv exists
+    Dim FlowsPresent            As Boolean      'flows.csv exists
+    Dim RunData()               As Byte         'Bytes of run.csv
+    Dim AssetsData()            As Byte         'Bytes of assets.csv
+    Dim FlowsData()             As Byte         'Bytes of flows.csv
+    Dim RunFields()             As String       'Fields of the Run sheet
+    Dim RunRows()               As Long         'Their rows
+    Dim AssetSheets()           As String       'Sheet of each record of assets.csv
+    Dim AssetRows()             As Long         'Its row
+    Dim FlowSheets()            As String       'Sheet of each record of flows.csv
+    Dim FlowRows()              As Long         'Its row
+    Dim FileSha256()            As String       'Digest of each file
+    Dim Fingerprint             As String       'Run fingerprint
+    Dim FindingCount            As Long         'Findings
+    Dim Codes()                 As String       'Code of each finding
+    Dim Files()                 As String       'File of each finding
+    Dim Lines()                 As Long         'Physical line of each finding
+    Dim Records()               As Long         'Record of each finding
+    Dim Columns()               As String       'Column of each finding
+    Dim Messages()              As String       'Message of each finding
+    Dim ReconCount              As Long         'Reconciliation rows
+    Dim ReconFiles()            As String       'File of each row
+    Dim ReconItems()            As String       'Item of each row
+    Dim ReconGroups()           As String       'Group of each row
+    Dim ReconValues()           As String       'Value of each row
+    Dim Accepted                As Boolean      'True when there is no finding
+    Dim Source                  As String       'What was validated, for the summary
+    Dim Summary                 As String       'Outcome shown to the user
+    Dim ErrorNumber             As Long         'First error; 0 for none
+    Dim ErrorSource             As String       'Its source
+    Dim ErrorDescription        As String       'Its description
+
+'-------------------------------------------------------------------------------
+' INITIALIZE
+'-------------------------------------------------------------------------------
+    'Capture the Excel settings, then quieten Excel for the command
+        On Error GoTo ErrorHandler
         SavedCalculation = Application.Calculation
         SavedScreen = Application.ScreenUpdating
         SavedEvents = Application.EnableEvents
@@ -236,36 +527,58 @@ Private Function ExecuteOperation( _
         Application.EnableEvents = False
         Application.Calculation = xlCalculationManual
 
-        ResetState
-        LoadParams
-        If mParamsValid Then
-            LoadLines SH_HQLA, TYPE_HQLA, IN_LAST_COL_HQLA
-            LoadLines SH_OUTFLOWS, TYPE_OUTFLOW, IN_LAST_COL_FLOW
-            LoadLines SH_INFLOWS, TYPE_INFLOW, IN_LAST_COL_FLOW
-        End If
-
-        If Calculate Then
-            ClearOutputArea
-            If mParamsValid Then
-                BuildScopes
-                Aggregate
-                Summary = WriteResults()
-                WriteLineCalc
-            Else
-                Summary = "Run stopped: " & mErrorCount & " parameter error(s); see Checks."
-                GetSheet(SH_RESULTS).Cells(RES_STATUS_ROW, RES_FIRST_COL).Value = _
-                    "Last run " & Format$(Now, "yyyy-mm-dd hh:mm:ss") & " stopped."
-                GetSheet(SH_RESULTS).Cells(RES_SUMMARY_ROW, RES_FIRST_COL).Value = Summary
-            End If
+'-------------------------------------------------------------------------------
+' TAKE THE FILES
+'-------------------------------------------------------------------------------
+    'Write the sheets out as the three files, or read them from the folder
+        If Operation = OPERATION_FOLDER Then
+            LCR_Excel_Files_ReadRunFiles Folder, RunPresent, RunData, AssetsPresent, AssetsData, _
+                FlowsPresent, FlowsData
+            Source = "the folder"
         Else
-            Summary = "Validation: " & mLineCount & " line(s); " & mErrorCount & " error(s), " & _
-                      mWarningCount & " warning(s)."
-            AddCheck SEV_INFO, vbNullString, 0, vbNullString, Summary, D_RUN_SUMMARY
+            LCR_Excel_Sheets_SheetsToRunFiles RunData, AssetsData, FlowsData, RunFields, RunRows, _
+                AssetSheets, AssetRows, FlowSheets, FlowRows
+            RunPresent = True
+            AssetsPresent = True
+            FlowsPresent = True
+            Source = "the sheets"
         End If
-        WriteChecks
-        GetSheet(SH_RESULTS).Calculate
 
-CleanUp:
+'-------------------------------------------------------------------------------
+' VALIDATE
+'-------------------------------------------------------------------------------
+    'Validate the three files as the reference validator does
+        Accepted = LCR_API_InputContract_ValidateInput(RunPresent, RunData, AssetsPresent, AssetsData, _
+            FlowsPresent, FlowsData, FileSha256, Fingerprint, FindingCount, Codes, Files, Lines, Records, _
+            Columns, Messages, ReconCount, ReconFiles, ReconItems, ReconGroups, ReconValues)
+    'Summarize the outcome
+        If Accepted Then
+            Summary = "Validation of " & Source & ": PASS, the run is accepted; fingerprint " & Fingerprint & "."
+        Else
+            Summary = "Validation of " & Source & ": FAIL, " & FindingCount & _
+                " finding(s) reject the run; see Checks."
+        End If
+        If Operation = OPERATION_RUN Then
+            Summary = "Run stopped. " & Summary & " " & RUN_STOPPED
+        End If
+
+'-------------------------------------------------------------------------------
+' WRITE THE OUTCOME
+'-------------------------------------------------------------------------------
+    'Empty every output, then write the outcome on Checks and the summary
+    'as the status of Results
+        ClearOutputArea
+        WriteChecks Operation = OPERATION_FOLDER, Accepted, Summary, Fingerprint, FileSha256, FindingCount, _
+            Codes, Files, Lines, Records, Columns, Messages, ReconCount, ReconFiles, ReconItems, ReconGroups, _
+            ReconValues, RunFields, RunRows, AssetSheets, AssetRows, FlowSheets, FlowRows
+        LCR_Excel_Sheets_GetSheet(LCR_SHEET_RESULTS).Cells(LCR_RESULTS_STATUS_ROW, LCR_RESULTS_FIRST_COL).Value = _
+            "Last command " & TimeStamp() & ": " & Summary
+
+'-------------------------------------------------------------------------------
+' EXIT PROCEDURE
+'-------------------------------------------------------------------------------
+FinishOperation:
+    'Restore the Excel settings whatever happened
         On Error GoTo 0
         If StateCaptured Then
             On Error Resume Next
@@ -274,1094 +587,582 @@ CleanUp:
             Application.ScreenUpdating = SavedScreen
             On Error GoTo 0
         End If
-        If ErrNumber <> 0 Then
-            If Silent Then Err.Raise ErrNumber, ErrSource, ErrDescription
-            MsgBox "K-LCR stopped on an unexpected error." & vbCrLf & vbCrLf & ErrDescription & _
-                   vbCrLf & "(" & ErrSource & ", " & ErrNumber & ")", vbCritical, "K-LCR"
-            ExecuteOperation = "ERROR: " & ErrDescription
+    'Raise or show a failure
+        If ErrorNumber <> 0 Then
+            If Silent Then
+                Err.Raise ErrorNumber, ErrorSource, ErrorDescription  'The first error; style-ignore: RaiseSource
+            End If
+            MsgBox "K-LCR stopped on an error." & vbCrLf & vbCrLf & ErrorDescription, vbCritical, MESSAGE_TITLE
+            ExecuteOperation = "ERROR: " & ErrorDescription
             Exit Function
         End If
+    'Tell the user and show Checks
         If Not Silent Then
-            If mErrorCount > 0 Then
-                GetSheet(SH_CHECKS).Activate
-            ElseIf Calculate Then
-                GetSheet(SH_RESULTS).Activate
+            LCR_Excel_Sheets_GetSheet(LCR_SHEET_CHECKS).Activate
+            If Accepted And Operation <> OPERATION_RUN Then
+                MsgBox Summary, vbInformation, MESSAGE_TITLE
+            Else
+                MsgBox Summary, vbExclamation, MESSAGE_TITLE
             End If
-            MsgBox Summary, IIf(mErrorCount > 0, vbExclamation, vbInformation), "K-LCR"
         End If
         ExecuteOperation = Summary
         Exit Function
 
-Failed:
-        ErrNumber = Err.Number
-        ErrSource = Err.Source
-        ErrDescription = Err.Description
-        Resume CleanUp
+'-------------------------------------------------------------------------------
+' ERROR HANDLER
+'-------------------------------------------------------------------------------
+ErrorHandler:
+    'Capture the first error and finish through the restore
+        ErrorNumber = Err.Number
+        ErrorSource = Err.Source
+        ErrorDescription = Err.Description
+        Resume FinishOperation
+
 End Function
 
-
-Private Sub ResetState()
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Empty the module state before an operation.
 '
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-        ReDim mCheckData(1 To CHK_WIDTH, 1 To 64)
-        mCheckCount = 0
-        mErrorCount = 0
-        mWarningCount = 0
-        Set mParamValue = New Collection
-        Set mParamRow = New Collection
-        Set mCatIndex = New Collection
-        Set mFxIndex = New Collection
-        Set mScopeIndex = New Collection
-        mParamsValid = True
-        mCatCount = 0
-        mFxCount = 0
-        mLineCount = 0
-        mScopeCount = 0
-End Sub
-
-
-'------------------------------------------------------------------------------
-'                                PARAMETERS
-'------------------------------------------------------------------------------
-
-Private Sub LoadParams()
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Read and validate the scalar parameters, the category catalogue and the
-'   FX table of Params. Clears mParamsValid when the run cannot proceed.
+'-------------------------------------------------------------------------------
 '
-' STATE OWNERSHIP
-'   Reads Params; fills the parameter, catalogue and FX module state.
+'                                    OUTPUTS
 '
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim ws                 As Worksheet 'Params
-    Dim r                  As Long      'Row on Params
-    Dim Code               As String    'Parameter code in column C
-    Dim Value              As Variant   'Parameter value in column E
+'-------------------------------------------------------------------------------
+'
 
-        Set ws = GetSheet(SH_PARAMS)
-        r = PARAM_FIRST_ROW
-        Do While Len(Trim$(CStr(ws.Cells(r, PARAM_CODE_COL).Value))) > 0
-            Code = Trim$(CStr(ws.Cells(r, PARAM_CODE_COL).Value))
-            If Not HasKey(mParamValue, Code) Then
-                'Read into a Variant first: the item must be the value, not the cell.
-                Value = ws.Cells(r, PARAM_VALUE_COL).Value
-                mParamValue.Add Value, Code
-                mParamRow.Add r, Code
-            End If
-            r = r + 1
-            If r > PARAM_FIRST_ROW + TABLE_SCAN_ROWS Then Exit Do
-        Loop
-
-        'Reporting date.
-        Value = ParamValue(P_ASOFDATE)
-        If IsDate(Value) Then
-            mAsOfDate = CDate(Value)
-        ElseIf IsNumber(Value) Then
-            mAsOfDate = CDate(CDbl(Value))
-        Else
-            ParamProblem P_ASOFDATE, "must be a date"
-        End If
-        'Reporting currency.
-        mReportingCcy = UCase$(Trim$(CStr(ParamValue(P_REPORTING_CCY))))
-        If Len(mReportingCcy) = 0 Then ParamProblem P_REPORTING_CCY, "must be a currency code"
-        'Ratios and caps.
-        mRequirement = ReadShare(P_REQUIREMENT, 0#, 10#, False)
-        mShareL1exCB = ReadShare(P_SHARE_L1EXCB, 0#, 1#, False)
-        mShareL1 = ReadShare(P_SHARE_L1, 0#, 1#, False)
-        mShareL2B = ReadShare(P_SHARE_L2B, 0#, 1#, True)
-        mCapStandard = ReadShare(P_CAP_STANDARD, 0#, 1#, False)
-        mCapHigher = ReadShare(P_CAP_HIGHER, 0#, 1#, False)
-        'Withholding policy.
-        Value = ParamValue(P_WITHHOLD)
-        Select Case UCase$(Trim$(CStr(Value)))
-            Case "TRUE", "VERO", "1", "-1": mWithhold = True
-            Case "FALSE", "FALSO", "0": mWithhold = False
-            Case Else
-                ParamProblem P_WITHHOLD, "must be TRUE or FALSE"
-        End Select
-
-        LoadCatalogue ws
-        LoadFx ws
-        If mParamsValid Or Len(mReportingCcy) > 0 Then
-            If Not HasKey(mFxIndex, mReportingCcy) Then
-                AddCheck SEV_ERROR, SH_PARAMS, RowOfParam(P_REPORTING_CCY), P_REPORTING_CCY, _
-                         "Reporting currency " & mReportingCcy & " is not in the FX table.", D_PARAM_CCY
-                mParamsValid = False
-            ElseIf Abs(mFxRate(mFxIndex.Item(mReportingCcy)) - 1#) > 0.0000001 Then
-                AddCheck SEV_WARNING, SH_PARAMS, RowOfParam(P_REPORTING_CCY), P_REPORTING_CCY, _
-                         "FX rate of the reporting currency " & mReportingCcy & " is " & _
-                         CStr(mFxRate(mFxIndex.Item(mReportingCcy))) & ", not 1; amounts are converted with it.", _
-                         D_PARAM_CCY
-            End If
-        End If
-End Sub
-
-
-Private Function ReadShare( _
-    ByVal Code As String, _
-    ByVal LowerBound As Double, _
-    ByVal UpperBound As Double, _
-    ByVal LowerIncluded As Boolean) _
-    As Double
-'------------------------------------------------------------------------------
+Private Sub WriteChecks( _
+    ByVal FromFolder As Boolean, _
+    ByVal Accepted As Boolean, _
+    ByVal Summary As String, _
+    ByVal Fingerprint As String, _
+    ByRef FileSha256() As String, _
+    ByVal FindingCount As Long, _
+    ByRef Codes() As String, _
+    ByRef Files() As String, _
+    ByRef Lines() As Long, _
+    ByRef Records() As Long, _
+    ByRef Columns() As String, _
+    ByRef Messages() As String, _
+    ByVal ReconCount As Long, _
+    ByRef ReconFiles() As String, _
+    ByRef ReconItems() As String, _
+    ByRef ReconGroups() As String, _
+    ByRef ReconValues() As String, _
+    ByRef RunFields() As String, _
+    ByRef RunRows() As Long, _
+    ByRef AssetSheets() As String, _
+    ByRef AssetRows() As Long, _
+    ByRef FlowSheets() As String, _
+    ByRef FlowRows() As Long)
+'
+'-------------------------------------------------------------------------------
+'                          WRITE THE OUTCOME ON CHECKS
+'-------------------------------------------------------------------------------
 ' PURPOSE
-'   Read a numeric parameter that must lie in (LowerBound, UpperBound], or
-'   [LowerBound, UpperBound) when LowerIncluded; report it otherwise.
+'   Writes on Checks, in one block: the outcome and the fingerprint, the
+'   digest of each file, every finding with where it comes from, and the
+'   reconciliation totals
+'
+' WHY THIS EXISTS
+'   A finding names a file, a record and a column; the user needs the
+'   sheet and row, or the file and line, to correct it
+'
+' INPUTS
+'   FromFolder
+'     True when the files came from a folder: a finding is placed by file
+'     and physical line. False for the sheet route: by sheet and row
+'
+'   Accepted
+'     True when the run has no finding
+'
+'   Summary
+'     The summary of the command
+'
+'   Fingerprint
+'     The run fingerprint
+'
+'   FileSha256
+'     The digest of each file, from index 1 in the contract's order
+'
+'   FindingCount
+'     The number of findings
+'
+'   Codes
+'     The code of each finding, from index 1
+'
+'   Files
+'     The file of each finding
+'
+'   Lines
+'     The physical line of each finding
+'
+'   Records
+'     The record of each finding; 0 for the header
+'
+'   Columns
+'     The column of each finding; vbNullString for none
+'
+'   Messages
+'     The message of each finding
+'
+'   ReconCount
+'     The number of reconciliation rows
+'
+'   ReconFiles
+'     The file of each row, from index 1
+'
+'   ReconItems
+'     The item of each row
+'
+'   ReconGroups
+'     The group of each row; vbNullString for an overall total
+'
+'   ReconValues
+'     The value of each row
+'
+'   RunFields
+'     The fields of the Run sheet; read only on the sheet route
+'
+'   RunRows
+'     Their rows
+'
+'   AssetSheets
+'     The sheet of each record of assets.csv, index 0 the header
+'
+'   AssetRows
+'     Its row
+'
+'   FlowSheets
+'     The sheet of each record of flows.csv, index 0 the header
+'
+'   FlowRows
+'     Its row
 '
 ' RETURNS
-'   The value, or 0 when invalid (mParamsValid is then False).
+'   Nothing
 '
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim Value              As Variant   'Cell value
-    Dim Valid              As Boolean   'True when in its domain
-
-        Value = ParamValue(Code)
-        If IsNumber(Value) Then
-            If LowerIncluded Then
-                Valid = (CDbl(Value) >= LowerBound And CDbl(Value) < UpperBound)
-            Else
-                Valid = (CDbl(Value) > LowerBound And CDbl(Value) <= UpperBound)
-            End If
-        End If
-        If Valid Then
-            ReadShare = CDbl(Value)
-        Else
-            ParamProblem Code, "must be a number in " & IIf(LowerIncluded, "[", "(") & LowerBound & ", " & _
-                         UpperBound & IIf(LowerIncluded, ")", "]")
-        End If
-End Function
-
-
-Private Sub LoadCatalogue(ByVal ws As Worksheet)
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Read the category catalogue below its header label in column C.
-'
-' INPUTS
-'   ws  The Params sheet
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim HeaderRow          As Long      'Row of the "Category" header
-    Dim r                  As Long      'Row on Params
-    Dim Code               As String    'Category code
-    Dim TypeCode           As String    'HQLA, OUTFLOW, INFLOW
-    Dim ClassCode          As String    'Level or cap class
-    Dim Factor             As Variant   'Haircut or rate
-    Dim Problem            As String    'Why the row is rejected
-
-        HeaderRow = FindHeader(ws, CAT_HEADER_LABEL)
-        If HeaderRow = 0 Then
-            AddCheck SEV_ERROR, SH_PARAMS, 0, CAT_HEADER_LABEL, "Category catalogue not found: no cell '" & _
-                     CAT_HEADER_LABEL & "' in column C.", D_CAT_INVALID
-            mParamsValid = False
-            Exit Sub
-        End If
-        ReDim mCatCode(1 To 16)
-        ReDim mCatType(1 To 16)
-        ReDim mCatClass(1 To 16)
-        ReDim mCatFactor(1 To 16)
-        r = HeaderRow + 1
-        Do While Len(Trim$(CStr(ws.Cells(r, CAT_COL_CODE).Value))) > 0
-            Code = UCase$(Trim$(CStr(ws.Cells(r, CAT_COL_CODE).Value)))
-            TypeCode = UCase$(Trim$(CStr(ws.Cells(r, CAT_COL_TYPE).Value)))
-            ClassCode = UCase$(Trim$(CStr(ws.Cells(r, CAT_COL_CLASS).Value)))
-            Factor = ws.Cells(r, CAT_COL_FACTOR).Value
-            Problem = vbNullString
-            If HasKey(mCatIndex, Code) Then
-                Problem = "duplicate category code"
-            ElseIf Not IsNumber(Factor) Then
-                Problem = "factor is not a number"
-            ElseIf CDbl(Factor) < 0# Or CDbl(Factor) > 1# Then
-                Problem = "factor must be between 0% and 100%"
-            Else
-                Select Case TypeCode
-                    Case TYPE_HQLA
-                        If ClassCode <> LVL_L1 And ClassCode <> LVL_L1CB And ClassCode <> LVL_L2A And _
-                           ClassCode <> LVL_L2B Then Problem = "HQLA class must be L1, L1CB, L2A or L2B"
-                    Case TYPE_INFLOW
-                        If ClassCode <> CAP_75 And ClassCode <> CAP_90 And ClassCode <> CAP_EXEMPT Then _
-                            Problem = "INFLOW class must be 75, 90 or EXEMPT"
-                    Case TYPE_OUTFLOW
-                    Case Else
-                        Problem = "type must be HQLA, OUTFLOW or INFLOW"
-                End Select
-            End If
-            If Len(Problem) > 0 Then
-                AddCheck SEV_ERROR, SH_PARAMS, r, Code, "Catalogue row ignored: " & Problem & ".", _
-                         IIf(Problem = "duplicate category code", D_DUPLICATE_KEY, D_CAT_INVALID)
-            Else
-                mCatCount = mCatCount + 1
-                If mCatCount > UBound(mCatCode) Then
-                    ReDim Preserve mCatCode(1 To 2 * mCatCount)
-                    ReDim Preserve mCatType(1 To 2 * mCatCount)
-                    ReDim Preserve mCatClass(1 To 2 * mCatCount)
-                    ReDim Preserve mCatFactor(1 To 2 * mCatCount)
-                End If
-                mCatCode(mCatCount) = Code
-                mCatType(mCatCount) = TypeCode
-                mCatClass(mCatCount) = ClassCode
-                mCatFactor(mCatCount) = CDbl(Factor)
-                mCatIndex.Add mCatCount, Code
-            End If
-            r = r + 1
-        Loop
-End Sub
-
-
-Private Sub LoadFx(ByVal ws As Worksheet)
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Read the FX table below its header label in column C.
-'
-' INPUTS
-'   ws  The Params sheet
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim HeaderRow          As Long      'Row of the "FX_Ccy" header
-    Dim r                  As Long      'Row on Params
-    Dim Ccy                As String    'Currency code
-    Dim Rate               As Variant   'Units of reporting ccy per unit
-
-        HeaderRow = FindHeader(ws, FX_HEADER_LABEL)
-        If HeaderRow = 0 Then
-            AddCheck SEV_ERROR, SH_PARAMS, 0, FX_HEADER_LABEL, "FX table not found: no cell '" & _
-                     FX_HEADER_LABEL & "' in column C.", D_FX_INVALID
-            mParamsValid = False
-            Exit Sub
-        End If
-        ReDim mFxCcy(1 To 8)
-        ReDim mFxRate(1 To 8)
-        r = HeaderRow + 1
-        Do While Len(Trim$(CStr(ws.Cells(r, FX_COL_CCY).Value))) > 0
-            Ccy = UCase$(Trim$(CStr(ws.Cells(r, FX_COL_CCY).Value)))
-            Rate = ws.Cells(r, FX_COL_RATE).Value
-            If HasKey(mFxIndex, Ccy) Then
-                AddCheck SEV_ERROR, SH_PARAMS, r, Ccy, "FX row ignored: duplicate currency.", D_DUPLICATE_KEY
-            ElseIf Not IsNumber(Rate) Then
-                AddCheck SEV_ERROR, SH_PARAMS, r, Ccy, "FX row ignored: rate is not a number.", D_FX_INVALID
-            ElseIf CDbl(Rate) <= 0# Then
-                AddCheck SEV_ERROR, SH_PARAMS, r, Ccy, "FX row ignored: rate must be > 0.", D_FX_INVALID
-            Else
-                mFxCount = mFxCount + 1
-                If mFxCount > UBound(mFxCcy) Then
-                    ReDim Preserve mFxCcy(1 To 2 * mFxCount)
-                    ReDim Preserve mFxRate(1 To 2 * mFxCount)
-                End If
-                mFxCcy(mFxCount) = Ccy
-                mFxRate(mFxCount) = CDbl(Rate)
-                mFxIndex.Add mFxCount, Ccy
-            End If
-            r = r + 1
-        Loop
-End Sub
-
-
-Private Function ParamValue(ByVal Code As String) As Variant
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Return the value of a parameter, or Empty (with an ERROR) when its code
-'   is missing from Params.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-        If HasKey(mParamValue, Code) Then
-            ParamValue = mParamValue.Item(Code)
-        Else
-            AddCheck SEV_ERROR, SH_PARAMS, 0, Code, "Parameter " & Code & " not found in column C.", _
-                     D_PARAM_INVALID
-            mParamsValid = False
-            ParamValue = Empty
-        End If
-End Function
-
-
-Private Function RowOfParam(ByVal Code As String) As Long
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Return the Params row of a parameter code, or 0 when absent.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-        If HasKey(mParamRow, Code) Then RowOfParam = mParamRow.Item(Code)
-End Function
-
-
-Private Sub ParamProblem(ByVal Code As String, ByVal Problem As String)
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Report an invalid parameter (once it exists on Params) and stop the run.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-        If HasKey(mParamValue, Code) Then
-            AddCheck SEV_ERROR, SH_PARAMS, RowOfParam(Code), Code, "Parameter " & Code & " " & Problem & _
-                     "; got '" & CStr(mParamValue.Item(Code)) & "'.", D_PARAM_INVALID
-        End If
-        mParamsValid = False
-End Sub
-
-
-'------------------------------------------------------------------------------
-'                                  LINES
-'------------------------------------------------------------------------------
-
-Private Sub LoadLines( _
-    ByVal SheetName As String, _
-    ByVal TypeCode As String, _
-    ByVal LastInputCol As Long)
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Read and validate every non-blank line of an input sheet and append it
-'   to the line state, valid or not.
-'
-' INPUTS
-'   SheetName     HQLA, Outflows or Inflows
-'   TypeCode      Category type the sheet accepts (TYPE_ constant)
-'   LastInputCol  Last input column of the sheet
-'
-' STATE OWNERSHIP
-'   Reads the sheet; appends to the line state and to Checks.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim ws                 As Worksheet 'Input sheet
-    Dim LastRow            As Long      'Last row with an input value
-    Dim FirstLine          As Long      'Line count before this sheet
-    Dim i                  As Long      'Row of Data
-    Dim Data               As Variant   'Input block, 1-based
-    Dim Seen               As Collection 'IDs of the sheet -> row
-    Dim RowNumber          As Long      'Worksheet row of the line
-    Dim n                  As Long      'Index of the new line
-    Dim Reference          As String    'ID shown on Checks
-    Dim Problems           As String    'Reasons the line is excluded
-    Dim CatIdx             As Long      'Catalogue index, 0 when unknown
-    Dim Amount             As Variant   'Amount cell
-    Dim Unwind             As Variant   'Unwind adjustment cell
-
-        Set ws = GetSheet(SheetName)
-        'The used range covers the pre-formatted input rows; blank rows in it
-        'are skipped below, so no End(xlUp) search is needed.
-        LastRow = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
-        If LastRow < IN_FIRST_ROW Then
-            AddCheck SEV_INFO, SheetName, 0, vbNullString, "No lines on " & SheetName & ".", D_RUN_SUMMARY
-            Exit Sub
-        End If
-        Data = ws.Range(ws.Cells(IN_FIRST_ROW, IN_COL_ID), ws.Cells(LastRow, LastInputCol)).Value
-        Set Seen = New Collection
-        FirstLine = mLineCount
-
-        For i = 1 To UBound(Data, 1)
-            If Not RowIsBlank(Data, i) Then
-                RowNumber = IN_FIRST_ROW + i - 1
-                n = NewLine()
-                mLineSheet(n) = SheetName
-                mLineRow(n) = RowNumber
-                mLineType(n) = TypeCode
-                mLineID(n) = Trim$(CStr(Data(i, IN_COL_ID - IN_COL_ID + 1)))
-                mLineCategory(n) = UCase$(Trim$(CStr(Data(i, IN_COL_CATEGORY - IN_COL_ID + 1))))
-                mLineCcy(n) = UCase$(Trim$(CStr(Data(i, IN_COL_CCY - IN_COL_ID + 1))))
-                Amount = Data(i, IN_COL_AMOUNT - IN_COL_ID + 1)
-                Problems = vbNullString
-                Reference = IIf(Len(mLineID(n)) > 0, mLineID(n), SheetName & "!C" & RowNumber)
-
-                'Identifier.
-                If Len(mLineID(n)) = 0 Then
-                    Problems = Problems & "; missing ID"
-                    AddCheck SEV_ERROR, SheetName, RowNumber, Reference, "Missing ID in column C.", D_ID_MISSING
-                ElseIf HasKey(Seen, UCase$(mLineID(n))) Then
-                    Problems = Problems & "; duplicate ID"
-                    AddCheck SEV_ERROR, SheetName, RowNumber, Reference, "ID " & mLineID(n) & _
-                             " already used in row " & Seen.Item(UCase$(mLineID(n))) & ".", D_ID_DUPLICATE
-                Else
-                    Seen.Add RowNumber, UCase$(mLineID(n))
-                End If
-
-                'Category.
-                CatIdx = 0
-                If HasKey(mCatIndex, mLineCategory(n)) Then CatIdx = mCatIndex.Item(mLineCategory(n))
-                If CatIdx = 0 Then
-                    Problems = Problems & "; unknown category"
-                    AddCheck SEV_ERROR, SheetName, RowNumber, Reference, "Category '" & mLineCategory(n) & _
-                             "' is not in the catalogue on Params.", D_CAT_UNKNOWN
-                ElseIf mCatType(CatIdx) <> TypeCode Then
-                    Problems = Problems & "; category of type " & mCatType(CatIdx)
-                    AddCheck SEV_ERROR, SheetName, RowNumber, Reference, "Category " & mLineCategory(n) & _
-                             " is of type " & mCatType(CatIdx) & "; " & SheetName & " accepts " & TypeCode & _
-                             " categories only.", D_CAT_TYPE
-                    mLineClass(n) = mCatClass(CatIdx)
-                Else
-                    mLineClass(n) = mCatClass(CatIdx)
-                    mLineFactor(n) = mCatFactor(CatIdx)
-                End If
-
-                'Currency.
-                mLineCcyValid(n) = HasKey(mFxIndex, mLineCcy(n))
-                If Not mLineCcyValid(n) Then
-                    Problems = Problems & "; unknown currency"
-                    AddCheck SEV_ERROR, SheetName, RowNumber, Reference, "Currency '" & mLineCcy(n) & _
-                             "' is not in the FX table on Params.", D_CCY_UNKNOWN
-                End If
-
-                'Amount.
-                If IsEmpty(Amount) Then
-                    Problems = Problems & "; missing amount"
-                    AddCheck SEV_ERROR, SheetName, RowNumber, Reference, "Missing amount in column G.", _
-                             D_AMOUNT_INVALID
-                ElseIf Not IsNumber(Amount) Then
-                    Problems = Problems & "; amount not a number"
-                    AddCheck SEV_ERROR, SheetName, RowNumber, Reference, "Amount '" & CStr(Amount) & _
-                             "' is not a number.", D_AMOUNT_INVALID
-                ElseIf CDbl(Amount) < 0# Then
-                    Problems = Problems & "; negative amount"
-                    AddCheck SEV_ERROR, SheetName, RowNumber, Reference, "Amount " & CStr(Amount) & _
-                             " is negative; enter amounts as positive values.", D_AMOUNT_NEGATIVE
-                Else
-                    mLineAmount(n) = CDbl(Amount)
-                End If
-
-                'Unwind adjustment (HQLA only).
-                If TypeCode = TYPE_HQLA Then
-                    Unwind = Data(i, IN_COL_UNWIND - IN_COL_ID + 1)
-                    If IsEmpty(Unwind) Then
-                        mLineUnwind(n) = 0#
-                    ElseIf Not IsNumber(Unwind) Then
-                        Problems = Problems & "; unwind adjustment not a number"
-                        AddCheck SEV_ERROR, SheetName, RowNumber, Reference, "Unwind adjustment '" & _
-                                 CStr(Unwind) & "' is not a number.", D_UNWIND_INVALID
-                    Else
-                        mLineUnwind(n) = CDbl(Unwind)
-                        If Not IsEmpty(mLineAmount(n)) Then
-                            If CDbl(mLineAmount(n)) + CDbl(Unwind) < 0# Then
-                                AddCheck SEV_WARNING, SheetName, RowNumber, Reference, "Market value plus " & _
-                                         "unwind adjustment is negative; kept as entered.", D_UNWIND_NEGATIVE
-                            End If
-                        End If
-                    End If
-                End If
-
-                mLineValid(n) = (Len(Problems) = 0)
-                If mLineValid(n) Then
-                    mLineStatus(n) = "INCLUDED"
-                Else
-                    mLineStatus(n) = "EXCLUDED: " & Mid$(Problems, 3)
-                End If
-            End If
-        Next i
-        If mLineCount = FirstLine Then
-            AddCheck SEV_INFO, SheetName, 0, vbNullString, "No lines on " & SheetName & ".", D_RUN_SUMMARY
-        End If
-End Sub
-
-
-Private Function NewLine() As Long
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Append an empty line to the line state, growing the arrays by doubling.
-'
-' RETURNS
-'   Index of the new line.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim Capacity           As Long      'Current array size
-
-        If mLineCount = 0 Then
-            Capacity = 0
-        Else
-            Capacity = UBound(mLineID)
-        End If
-        mLineCount = mLineCount + 1
-        If mLineCount > Capacity Then
-            Capacity = IIf(Capacity < 64, 64, 2 * Capacity)
-            If mLineCount = 1 Then
-                ReDim mLineSheet(1 To Capacity)
-                ReDim mLineRow(1 To Capacity)
-                ReDim mLineID(1 To Capacity)
-                ReDim mLineCategory(1 To Capacity)
-                ReDim mLineType(1 To Capacity)
-                ReDim mLineClass(1 To Capacity)
-                ReDim mLineCcy(1 To Capacity)
-                ReDim mLineAmount(1 To Capacity)
-                ReDim mLineUnwind(1 To Capacity)
-                ReDim mLineFactor(1 To Capacity)
-                ReDim mLineCcyValid(1 To Capacity)
-                ReDim mLineValid(1 To Capacity)
-                ReDim mLineStatus(1 To Capacity)
-            Else
-                ReDim Preserve mLineSheet(1 To Capacity)
-                ReDim Preserve mLineRow(1 To Capacity)
-                ReDim Preserve mLineID(1 To Capacity)
-                ReDim Preserve mLineCategory(1 To Capacity)
-                ReDim Preserve mLineType(1 To Capacity)
-                ReDim Preserve mLineClass(1 To Capacity)
-                ReDim Preserve mLineCcy(1 To Capacity)
-                ReDim Preserve mLineAmount(1 To Capacity)
-                ReDim Preserve mLineUnwind(1 To Capacity)
-                ReDim Preserve mLineFactor(1 To Capacity)
-                ReDim Preserve mLineCcyValid(1 To Capacity)
-                ReDim Preserve mLineValid(1 To Capacity)
-                ReDim Preserve mLineStatus(1 To Capacity)
-            End If
-        End If
-        mLineAmount(mLineCount) = Empty
-        mLineUnwind(mLineCount) = Empty
-        mLineFactor(mLineCount) = Empty
-        mLineClass(mLineCount) = vbNullString
-        NewLine = mLineCount
-End Function
-
-
-Private Function RowIsBlank(ByRef Data As Variant, ByVal i As Long) As Boolean
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Return True when every cell of row i of an input block is empty.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim c                  As Long      'Column of Data
-
-        RowIsBlank = True
-        For c = LBound(Data, 2) To UBound(Data, 2)
-            If Not IsEmpty(Data(i, c)) Then
-                If Len(Trim$(CStr(Data(i, c)))) > 0 Then
-                    RowIsBlank = False
-                    Exit Function
-                End If
-            End If
-        Next c
-End Function
-
-
-'------------------------------------------------------------------------------
-'                               AGGREGATION
-'------------------------------------------------------------------------------
-
-Private Sub BuildScopes()
-'------------------------------------------------------------------------------
-' PURPOSE
-'   List the scopes: the reporting currency first when a line uses it, the
-'   other currencies used by a line in FX-table order, then TOTAL.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim f                  As Long      'FX table index
-    Dim n                  As Long      'Line index
-    Dim Ccy                As String    'Candidate currency
-    Dim Used               As Boolean   'True when a line uses Ccy
-
-        ReDim mScopeName(1 To mFxCount + 1)
-        For f = 0 To mFxCount
-            If f = 0 Then
-                Ccy = mReportingCcy
-            Else
-                Ccy = mFxCcy(f)
-            End If
-            If Not HasKey(mScopeIndex, Ccy) Then
-                Used = False
-                For n = 1 To mLineCount
-                    If mLineCcyValid(n) And mLineCcy(n) = Ccy Then
-                        Used = True
-                        Exit For
-                    End If
-                Next n
-                If Used Then
-                    mScopeCount = mScopeCount + 1
-                    mScopeName(mScopeCount) = Ccy
-                    mScopeIndex.Add mScopeCount, Ccy
-                End If
-            End If
-        Next f
-        mScopeCount = mScopeCount + 1
-        mScopeName(mScopeCount) = SCOPE_TOTAL
-        mScopeIndex.Add mScopeCount, SCOPE_TOTAL
-        ReDim mAcc(1 To mScopeCount, 1 To ACC_WIDTH)
-End Sub
-
-
-Private Sub Aggregate()
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Add every valid line's weighted amount to its currency scope and to
-'   TOTAL, and count the lines and the rejected lines of each scope.
-'
-' REFERENCE
-'   DR 2015/61 Articles 9 (market value), 10-12 (haircuts), 22-31 (outflow
-'   rates), 32-33 (inflow rates and cap classes); Annex I para 3 (adjusted
-'   amounts after the unwind).
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim n                  As Long      'Line index
-    Dim k                  As Long      'Scope pass: 1 currency, 2 TOTAL
-    Dim s                  As Long      'Scope index
-    Dim Fx                 As Double    'Units of reporting ccy per unit
-    Dim Weighted           As Double    'Weighted amount, reporting ccy
-    Dim Adjusted           As Double    'Adjusted weighted amount (HQLA)
-
-        For n = 1 To mLineCount
-            For k = 1 To 2
-                s = 0
-                If k = 1 Then
-                    If mLineCcyValid(n) Then s = mScopeIndex.Item(mLineCcy(n))
-                Else
-                    s = mScopeIndex.Item(SCOPE_TOTAL)
-                End If
-                If s > 0 Then
-                    mAcc(s, ACC_LINES) = mAcc(s, ACC_LINES) + 1
-                    If Not mLineValid(n) Then mAcc(s, ACC_REJECTED) = mAcc(s, ACC_REJECTED) + 1
-                End If
-                If s > 0 And mLineValid(n) Then
-                    Fx = mFxRate(mFxIndex.Item(mLineCcy(n)))
-                    Select Case mLineType(n)
-                        Case TYPE_HQLA
-                            Weighted = CDbl(mLineAmount(n)) * Fx * (1# - CDbl(mLineFactor(n)))
-                            Adjusted = (CDbl(mLineAmount(n)) + CDbl(mLineUnwind(n))) * Fx * (1# - CDbl(mLineFactor(n)))
-                            Select Case mLineClass(n)
-                                Case LVL_L1
-                                    mAcc(s, ACC_H_L1) = mAcc(s, ACC_H_L1) + Weighted
-                                    mAcc(s, ACC_A_L1) = mAcc(s, ACC_A_L1) + Adjusted
-                                Case LVL_L1CB
-                                    mAcc(s, ACC_H_L1CB) = mAcc(s, ACC_H_L1CB) + Weighted
-                                    mAcc(s, ACC_A_L1CB) = mAcc(s, ACC_A_L1CB) + Adjusted
-                                Case LVL_L2A
-                                    mAcc(s, ACC_H_L2A) = mAcc(s, ACC_H_L2A) + Weighted
-                                    mAcc(s, ACC_A_L2A) = mAcc(s, ACC_A_L2A) + Adjusted
-                                Case LVL_L2B
-                                    mAcc(s, ACC_H_L2B) = mAcc(s, ACC_H_L2B) + Weighted
-                                    mAcc(s, ACC_A_L2B) = mAcc(s, ACC_A_L2B) + Adjusted
-                            End Select
-                        Case TYPE_OUTFLOW
-                            mAcc(s, ACC_TO) = mAcc(s, ACC_TO) + CDbl(mLineAmount(n)) * Fx * CDbl(mLineFactor(n))
-                        Case TYPE_INFLOW
-                            Weighted = CDbl(mLineAmount(n)) * Fx * CDbl(mLineFactor(n))
-                            Select Case mLineClass(n)
-                                Case CAP_EXEMPT
-                                    mAcc(s, ACC_FEI) = mAcc(s, ACC_FEI) + Weighted
-                                Case CAP_90
-                                    mAcc(s, ACC_IHC) = mAcc(s, ACC_IHC) + Weighted
-                                Case Else
-                                    mAcc(s, ACC_IC) = mAcc(s, ACC_IC) + Weighted
-                            End Select
-                    End Select
-                End If
-            Next k
-        Next n
-End Sub
-
-
-'------------------------------------------------------------------------------
-'                                 OUTPUTS
-'------------------------------------------------------------------------------
-
-Private Function WriteResults() As String
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Compute the buffer, net liquidity outflow and LCR of every scope and
-'   write one Results row per scope, with the formula-check columns.
-'
-' RETURNS
-'   The run summary, also written to Results!C5.
-'
-' REFERENCE
-'   DR 2015/61 Article 4, Annex I, Annex II.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim ws                 As Worksheet 'Results
-    Dim Out()              As Variant   'Values C..W per scope
-    Dim s                  As Long      'Scope index
-    Dim r                  As Long      'Worksheet row
-    Dim Level              As Long      'Adjusted-amount accumulator index
-    Dim Adjusted(1 To 4)   As Double    'A1, A1CB, A2A, A2B floored at zero
-    Dim Excess             As Double    'Excess liquid assets amount
-    Dim Buffer             As Double    'Liquidity buffer
-    Dim Nlo                As Double    'Net liquidity outflow
-    Dim Ratio              As Variant   'LCR as a decimal, Empty when undefined
-    Dim Lines              As Long      'Lines assigned to the scope
-    Dim Rejected           As Long      'Rejected lines of the scope
-    Dim Status             As String    'Status column text
-    Dim Withheld           As Boolean   'True when the aggregates are withheld
-    Dim TotalRatio         As Variant   'LCR of TOTAL, for the summary
-    Dim TotalStatus        As String    'Status of TOTAL, for the summary
-    Dim Summary            As String    'Run summary
-    Dim Rejections         As Long      'Rejected lines overall
-
-        Set ws = GetSheet(SH_RESULTS)
-        ReDim Out(1 To mScopeCount, 1 To RES_WIDTH)
-        For s = 1 To mScopeCount
-            For Level = 0 To 3
-                Adjusted(Level + 1) = mAcc(s, ACC_A_L1 + Level)
-                If Adjusted(Level + 1) < 0# Then
-                    AddCheck SEV_WARNING, SH_RESULTS, RES_FIRST_ROW + s - 1, mScopeName(s), _
-                             "Adjusted " & Choose(Level + 1, "level 1 excl. EHQCB", "level 1 EHQCB", "level 2A", _
-                             "level 2B") & " amount is negative (" & Format$(Adjusted(Level + 1), "#,##0") & _
-                             "); floored at zero.", D_ADJ_FLOORED
-                    Adjusted(Level + 1) = 0#
-                End If
-            Next Level
-            Excess = CORE_Engine.ExcessLiquidAssets(Adjusted(1), Adjusted(2), Adjusted(3), Adjusted(4), _
-                                                    mShareL1exCB, mShareL1, mShareL2B)
-            Buffer = CORE_Engine.LiquidityBuffer(mAcc(s, ACC_H_L1), mAcc(s, ACC_H_L1CB), mAcc(s, ACC_H_L2A), _
-                                                 mAcc(s, ACC_H_L2B), Excess)
-            Nlo = CORE_Engine.NetLiquidityOutflow(mAcc(s, ACC_TO), mAcc(s, ACC_FEI), mAcc(s, ACC_IHC), _
-                                                  mAcc(s, ACC_IC), mCapHigher, mCapStandard)
-            Ratio = CORE_Engine.CoverageRatio(Buffer, Nlo)
-            Lines = CLng(mAcc(s, ACC_LINES))
-            Rejected = CLng(mAcc(s, ACC_REJECTED))
-            Withheld = (Rejected > 0 And mWithhold)
-            If Withheld Then
-                Status = "INCOMPLETE: " & Rejected & " of " & Lines & " line(s) rejected"
-                AddCheck SEV_WARNING, SH_RESULTS, RES_FIRST_ROW + s - 1, mScopeName(s), "LCR of " & _
-                         mScopeName(s) & " withheld: " & Rejected & " line(s) rejected.", D_WITHHELD
-            ElseIf Rejected > 0 Then
-                Status = "PARTIAL: " & Rejected & " of " & Lines & " line(s) excluded"
-            ElseIf IsEmpty(Ratio) Then
-                Status = "NO NET OUTFLOW: ratio not defined"
-                AddCheck SEV_WARNING, SH_RESULTS, RES_FIRST_ROW + s - 1, mScopeName(s), "Net liquidity " & _
-                         "outflow of " & mScopeName(s) & " is zero; no ratio.", D_NO_OUTFLOW
-            Else
-                Status = "VALID"
-            End If
-            If Not Withheld And Not IsEmpty(Ratio) Then
-                If CDbl(Ratio) < mRequirement Then
-                    AddCheck SEV_WARNING, SH_RESULTS, RES_FIRST_ROW + s - 1, mScopeName(s), "LCR of " & _
-                             mScopeName(s) & " is " & Format$(CDbl(Ratio), "0.0%") & ", below the " & _
-                             Format$(mRequirement, "0%") & " requirement.", D_BELOW_MINIMUM
-                End If
-            End If
-
-            'Columns C..L: scope, lines, held and adjusted amounts per level.
-            Out(s, 1) = mScopeName(s)
-            Out(s, 2) = (Lines - Rejected) & " / " & Lines
-            Out(s, 3) = mAcc(s, ACC_H_L1)
-            Out(s, 4) = mAcc(s, ACC_H_L1CB)
-            Out(s, 5) = mAcc(s, ACC_H_L2A)
-            Out(s, 6) = mAcc(s, ACC_H_L2B)
-            Out(s, 7) = Adjusted(1)
-            Out(s, 8) = Adjusted(2)
-            Out(s, 9) = Adjusted(3)
-            Out(s, 10) = Adjusted(4)
-            'Columns M..W: excess, buffer, TO, FEI, IHC, IC, reduction, NLO, LCR,
-            'surplus, status; the aggregates are left blank when withheld.
-            Out(s, 11) = IIf(Withheld, Empty, Excess)
-            Out(s, 12) = IIf(Withheld, Empty, Buffer)
-            Out(s, 13) = mAcc(s, ACC_TO)
-            Out(s, 14) = mAcc(s, ACC_FEI)
-            Out(s, 15) = mAcc(s, ACC_IHC)
-            Out(s, 16) = mAcc(s, ACC_IC)
-            Out(s, 17) = IIf(Withheld, Empty, mAcc(s, ACC_TO) - Nlo)
-            Out(s, 18) = IIf(Withheld, Empty, Nlo)
-            If Withheld Or IsEmpty(Ratio) Then
-                Out(s, 19) = Empty
-            Else
-                Out(s, 19) = CDbl(Ratio)
-            End If
-            Out(s, 20) = IIf(Withheld, Empty, Buffer - mRequirement * Nlo)
-            Out(s, 21) = Status
-            If mScopeName(s) = SCOPE_TOTAL Then
-                TotalRatio = Out(s, 19)
-                TotalStatus = Status
-                Rejections = Rejected
-            End If
-        Next s
-
-        r = RES_FIRST_ROW
-        ws.Range(ws.Cells(r, RES_FIRST_COL), ws.Cells(r + mScopeCount - 1, RES_FIRST_COL + RES_WIDTH - 1)).Value = Out
-        For s = 1 To mScopeCount
-            r = RES_FIRST_ROW + s - 1
-            ws.Cells(r, RES_CHECK_COL).Formula = "=E" & r & "+F" & r & "+G" & r & "+H" & r & "-MIN(E" & r & _
-                "+F" & r & "+G" & r & "+H" & r & ",(I" & r & "+J" & r & "+K" & r & "+L" & r & ")-MIN(I" & r & _
-                "+J" & r & "+K" & r & "+L" & r & ",I" & r & "/MinShareL1exCB,(I" & r & "+J" & r & _
-                ")/MinShareL1,(I" & r & "+J" & r & "+K" & r & ")/(1-MaxShareL2B)))"
-            ws.Cells(r, RES_CHECK_COL + 1).Formula = "=O" & r & "-MIN(P" & r & ",O" & r & ")-MIN(Q" & r & _
-                ",InflowCapHigher*MAX(O" & r & "-P" & r & ",0))-MIN(R" & r & ",InflowCapStandard*MAX(O" & r & _
-                "-P" & r & "-Q" & r & "/InflowCapHigher,0))"
-            ws.Cells(r, RES_LAST_COL).Formula = "=IF(N" & r & "="""",""n/a"",IF(AND(ABS(X" & r & "-N" & r & _
-                ")<=" & Trim$(Str$(CHECK_TOLERANCE)) & ",ABS(Y" & r & "-T" & r & ")<=" & _
-                Trim$(Str$(CHECK_TOLERANCE)) & "),""OK"",""DIFF""))"
-        Next s
-        ws.Range(ws.Cells(RES_FIRST_ROW + mScopeCount - 1, RES_FIRST_COL), _
-                 ws.Cells(RES_FIRST_ROW + mScopeCount - 1, RES_LAST_COL)).Font.Bold = True
-
-        If IsEmpty(TotalRatio) Then
-            Summary = "LCR TOTAL: " & TotalStatus & "."
-        Else
-            Summary = "LCR TOTAL " & Format$(CDbl(TotalRatio), "0.0%") & " (" & TotalStatus & ")."
-        End If
-        Summary = Summary & " " & (mScopeCount - 1) & " currency scope(s); " & mLineCount & " line(s), " & _
-                  Rejections & " rejected; " & mErrorCount & " error(s), " & mWarningCount & " warning(s)."
-        ws.Cells(RES_STATUS_ROW, RES_FIRST_COL).Value = "Last run " & Format$(Now, "yyyy-mm-dd hh:mm:ss") & _
-            "; reporting date " & Format$(mAsOfDate, "yyyy-mm-dd") & "; amounts in " & mReportingCcy & "."
-        ws.Cells(RES_SUMMARY_ROW, RES_FIRST_COL).Value = Summary
-        AddCheck SEV_INFO, SH_RESULTS, 0, vbNullString, Summary, D_RUN_SUMMARY
-        WriteResults = Summary
-End Function
-
-
-Private Sub WriteLineCalc()
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Write one LineCalc row per input line with its factor, weighted amount
-'   in the reporting currency and status.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim ws                 As Worksheet 'LineCalc
-    Dim Out()              As Variant   '(1 To lines, 1 To LC_WIDTH)
-    Dim n                  As Long      'Line index
-    Dim Fx                 As Variant   'Rate, or Empty when the ccy is unknown
-    Dim AmountRep          As Variant   'Amount in reporting ccy
-
-        If mLineCount = 0 Then Exit Sub
-        Set ws = GetSheet(SH_LINECALC)
-        ReDim Out(1 To mLineCount, 1 To LC_WIDTH)
-        For n = 1 To mLineCount
-            Fx = Empty
-            AmountRep = Empty
-            If mLineCcyValid(n) Then Fx = mFxRate(mFxIndex.Item(mLineCcy(n)))
-            If Not IsEmpty(Fx) And Not IsEmpty(mLineAmount(n)) Then AmountRep = CDbl(mLineAmount(n)) * CDbl(Fx)
-            Out(n, 1) = mLineSheet(n)
-            Out(n, 2) = mLineRow(n)
-            Out(n, 3) = mLineID(n)
-            Out(n, 4) = mLineCategory(n)
-            Out(n, 5) = mLineClass(n)
-            Out(n, 6) = mLineCcy(n)
-            Out(n, 7) = mLineAmount(n)
-            Out(n, 8) = mLineUnwind(n)
-            Out(n, 9) = Fx
-            Out(n, 10) = AmountRep
-            Out(n, 11) = mLineFactor(n)
-            Select Case mLineType(n)
-                Case TYPE_HQLA: Out(n, 12) = "Haircut"
-                Case TYPE_OUTFLOW: Out(n, 12) = "Outflow rate"
-                Case Else: Out(n, 12) = "Inflow rate"
-            End Select
-            If mLineValid(n) Then
-                If mLineType(n) = TYPE_HQLA Then
-                    Out(n, 13) = CDbl(AmountRep) * (1# - CDbl(mLineFactor(n)))
-                    Out(n, 14) = (CDbl(mLineAmount(n)) + CDbl(mLineUnwind(n))) * CDbl(Fx) * _
-                                 (1# - CDbl(mLineFactor(n)))
-                Else
-                    Out(n, 13) = CDbl(AmountRep) * CDbl(mLineFactor(n))
-                End If
-            End If
-            Out(n, 15) = mLineStatus(n)
-        Next n
-        ws.Range(ws.Cells(LC_FIRST_ROW, LC_FIRST_COL), _
-                 ws.Cells(LC_FIRST_ROW + mLineCount - 1, LC_FIRST_COL + LC_WIDTH - 1)).Value = Out
-End Sub
-
-
-Private Sub WriteChecks()
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Replace the Checks lines with those of the operation in progress.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim ws                 As Worksheet 'Checks
-    Dim Out()              As Variant   '(1 To lines, 1 To CHK_WIDTH)
-    Dim i                  As Long      'Check line
-    Dim c                  As Long      'Field
-
-        Set ws = GetSheet(SH_CHECKS)
-        ClearBelow ws, CHK_FIRST_ROW, CHK_FIRST_COL, CHK_FIRST_COL + CHK_WIDTH - 1
-        If mCheckCount = 0 Then
-            AddCheck SEV_INFO, vbNullString, 0, vbNullString, "No findings.", D_RUN_SUMMARY
-        End If
-        ReDim Out(1 To mCheckCount, 1 To CHK_WIDTH)
-        For i = 1 To mCheckCount
-            For c = 1 To CHK_WIDTH
-                Out(i, c) = mCheckData(c, i)
-            Next c
-        Next i
-        ws.Range(ws.Cells(CHK_FIRST_ROW, CHK_FIRST_COL), _
-                 ws.Cells(CHK_FIRST_ROW + mCheckCount - 1, CHK_FIRST_COL + CHK_WIDTH - 1)).Value = Out
-End Sub
-
-
-Private Sub ClearOutputArea()
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Empty the data rows of Results, LineCalc and Checks; reset the Results
-'   status cells and the bold total row.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim ws                 As Worksheet 'Results
-
-        Set ws = GetSheet(SH_RESULTS)
-        ClearBelow ws, RES_FIRST_ROW, RES_FIRST_COL, RES_LAST_COL
-        ws.Range(ws.Cells(RES_FIRST_ROW, RES_FIRST_COL), ws.Cells(RES_FIRST_ROW + 50, RES_LAST_COL)).Font.Bold = False
-        ws.Cells(RES_STATUS_ROW, RES_FIRST_COL).Value = "No results yet: press Run LCR."
-        ws.Cells(RES_SUMMARY_ROW, RES_FIRST_COL).Value = _
-            "Amounts in the reporting currency. Scope = currency of the lines, or TOTAL."
-        ClearBelow GetSheet(SH_LINECALC), LC_FIRST_ROW, LC_FIRST_COL, LC_FIRST_COL + LC_WIDTH - 1
-        ClearBelow GetSheet(SH_CHECKS), CHK_FIRST_ROW, CHK_FIRST_COL, CHK_FIRST_COL + CHK_WIDTH - 1
-End Sub
-
-
-Private Sub ClearBelow( _
-    ByVal ws As Worksheet, _
-    ByVal FirstRow As Long, _
-    ByVal FirstCol As Long, _
-    ByVal LastCol As Long)
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Clear the contents, not the formats, of FirstCol..LastCol from FirstRow
-'   down to the last used row of the sheet.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim LastRow            As Long      'Last used row
-
-        LastRow = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
-        If LastRow < FirstRow Then LastRow = FirstRow
-        ws.Range(ws.Cells(FirstRow, FirstCol), ws.Cells(LastRow, LastCol)).ClearContents
-End Sub
-
-
-'------------------------------------------------------------------------------
-'                                 HELPERS
-'------------------------------------------------------------------------------
-
-Private Sub AddCheck( _
-    ByVal Severity As String, _
-    ByVal SheetName As String, _
-    ByVal RowNumber As Long, _
-    ByVal Reference As String, _
-    ByVal Message As String, _
-    ByVal Code As String)
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Append one line to the Checks buffer and count errors and warnings.
-'
-' INPUTS
-'   Severity   SEV_ERROR, SEV_WARNING or SEV_INFO
-'   SheetName  Sheet the finding concerns, or empty
-'   RowNumber  Worksheet row, or 0 when none
-'   Reference  ID, code or cell the finding concerns
-'   Message    Plain-language description
-'   Code       Stable diagnostic code (D_ constant)
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-        mCheckCount = mCheckCount + 1
-        If mCheckCount > UBound(mCheckData, 2) Then
-            ReDim Preserve mCheckData(1 To CHK_WIDTH, 1 To 2 * mCheckCount)
-        End If
-        mCheckData(1, mCheckCount) = Severity
-        mCheckData(2, mCheckCount) = SheetName
-        If RowNumber > 0 Then
-            mCheckData(3, mCheckCount) = RowNumber
-        Else
-            mCheckData(3, mCheckCount) = Empty
-        End If
-        mCheckData(4, mCheckCount) = Reference
-        mCheckData(5, mCheckCount) = Message
-        mCheckData(6, mCheckCount) = Code
-        If Severity = SEV_ERROR Then mErrorCount = mErrorCount + 1
-        If Severity = SEV_WARNING Then mWarningCount = mWarningCount + 1
-End Sub
-
-
-Private Function FindHeader(ByVal ws As Worksheet, ByVal Label As String) As Long
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Return the row of the first cell of column C equal to Label, or 0.
-'
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim r                  As Long      'Row on the sheet
-
-        For r = 1 To TABLE_SCAN_ROWS
-            If Trim$(CStr(ws.Cells(r, PARAM_CODE_COL).Value)) = Label Then
-                FindHeader = r
-                Exit Function
-            End If
-        Next r
-End Function
-
-
-Private Function GetSheet(ByVal SheetName As String) As Worksheet
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Return a worksheet of this workbook by tab name.
+' BEHAVIOR
+'   Fills one array of the Checks columns, severity, sheet, row,
+'   reference, message and code, and writes it at once
 '
 ' ERROR POLICY
-'   Raises ERR_SHEET_MISSING when the sheet does not exist.
+'   Raises LCR_EXCEL_ERR_SHEET_MISSING when Checks is missing
 '
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-        On Error Resume Next
-        Set GetSheet = ThisWorkbook.Worksheets(SheetName)
-        On Error GoTo 0
-        If GetSheet Is Nothing Then
-            Err.Raise ERR_SHEET_MISSING, "M_Main.GetSheet", "Sheet '" & SheetName & "' not found."
+' DEPENDENCIES
+'   LocateFinding, LCR_Excel_Sheets_GetSheet, LCR_API_Contract_FileName,
+'   LCR_API_Contract_FileOnDisk, LCR_Excel_Layout
+'
+' NOTES
+'   The text columns of Checks are formatted as text in the template, so a
+'   value quoted in a message is never read as a formula
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "M_Main.WriteChecks"
+
+    Dim Data()                  As Variant      'The lines to write
+    Dim LineCount               As Long         'Lines of Data
+    Dim LineIndex               As Long         'Line being filled
+    Dim FileIndex               As Long         'File whose digest is written
+    Dim ItemIndex               As Long         'Finding or total being written
+    Dim SheetText               As String       'Where a finding comes from
+    Dim RowNumber               As Long         'Its row or line; 0 for none
+    Dim Sheet                   As Worksheet    'Checks
+
+'-------------------------------------------------------------------------------
+' WRITE THE OUTCOME AND THE DIGESTS
+'-------------------------------------------------------------------------------
+    'Size the block: the outcome, three digests, the findings and the totals
+        LineCount = 1 + LCR_API_Contract_FileCount() + FindingCount + ReconCount
+        ReDim Data(1 To LineCount, 1 To LCR_CHECKS_WIDTH)
+        LineIndex = 1
+        If Accepted Then
+            Data(1, 1) = SEVERITY_INFO
+        Else
+            Data(1, 1) = SEVERITY_ERROR
         End If
-End Function
+        Data(1, 4) = "fingerprint " & Fingerprint
+        Data(1, 5) = Summary
+        Data(1, 6) = CODE_VALIDATION
+    'One line per file with its digest
+        For FileIndex = 1 To LCR_API_Contract_FileCount()
+            LineIndex = LineIndex + 1
+            Data(LineIndex, 1) = SEVERITY_INFO
+            Data(LineIndex, 2) = FileLabel(FromFolder, FileIndex)
+            Data(LineIndex, 4) = "SHA-256"
+            Data(LineIndex, 5) = FileSha256(FileIndex)
+            Data(LineIndex, 6) = CODE_DIGEST
+        Next FileIndex
 
+'-------------------------------------------------------------------------------
+' WRITE THE FINDINGS
+'-------------------------------------------------------------------------------
+    'One line per finding, placed on its sheet and row or file and line
+        For ItemIndex = 1 To FindingCount
+            LineIndex = LineIndex + 1
+            If FromFolder Then
+                SheetText = LCR_API_Contract_FileOnDisk(FileNumber(Files(ItemIndex)))
+                RowNumber = Lines(ItemIndex)
+            Else
+                LocateFinding Files(ItemIndex), Records(ItemIndex), Columns(ItemIndex), RunFields, RunRows, _
+                    AssetSheets, AssetRows, FlowSheets, FlowRows, SheetText, RowNumber
+            End If
+            Data(LineIndex, 1) = SEVERITY_ERROR
+            Data(LineIndex, 2) = SheetText
+            If RowNumber > 0 Then
+                Data(LineIndex, 3) = RowNumber
+            End If
+            Data(LineIndex, 4) = Columns(ItemIndex)
+            Data(LineIndex, 5) = Messages(ItemIndex)
+            Data(LineIndex, 6) = Codes(ItemIndex)
+        Next ItemIndex
 
-Private Function HasKey(ByVal Items As Collection, ByVal Key As String) As Boolean
-'------------------------------------------------------------------------------
-' PURPOSE
-'   Return True when a Collection holds Key (keys are case-insensitive).
+'-------------------------------------------------------------------------------
+' WRITE THE TOTALS
+'-------------------------------------------------------------------------------
+    'One line per reconciliation total: its item and group, and its value
+        For ItemIndex = 1 To ReconCount
+            LineIndex = LineIndex + 1
+            Data(LineIndex, 1) = SEVERITY_INFO
+            Data(LineIndex, 2) = FileLabel(FromFolder, FileNumber(ReconFiles(ItemIndex)))
+            If Len(ReconGroups(ItemIndex)) > 0 Then
+                Data(LineIndex, 4) = ReconItems(ItemIndex) & " " & ReconGroups(ItemIndex)
+            Else
+                Data(LineIndex, 4) = ReconItems(ItemIndex)
+            End If
+            Data(LineIndex, 5) = ReconValues(ItemIndex)
+            Data(LineIndex, 6) = CODE_TOTAL
+        Next ItemIndex
+
+'-------------------------------------------------------------------------------
+' WRITE THE BLOCK
+'-------------------------------------------------------------------------------
+    'Write every line at once
+        Set Sheet = LCR_Excel_Sheets_GetSheet(LCR_SHEET_CHECKS)
+        Sheet.Range(Sheet.Cells(LCR_CHECKS_FIRST_ROW, LCR_CHECKS_FIRST_COL), _
+            Sheet.Cells(LCR_CHECKS_FIRST_ROW + LineCount - 1, LCR_CHECKS_FIRST_COL + LCR_CHECKS_WIDTH - 1)).Value = Data
+
+'-------------------------------------------------------------------------------
+' EXIT PROCEDURE
+'-------------------------------------------------------------------------------
+    'Release the sheet
+        Set Sheet = Nothing
+
+End Sub
+
+Private Sub LocateFinding( _
+    ByVal FileText As String, _
+    ByVal Record As Long, _
+    ByVal ColumnName As String, _
+    ByRef RunFields() As String, _
+    ByRef RunRows() As Long, _
+    ByRef AssetSheets() As String, _
+    ByRef AssetRows() As Long, _
+    ByRef FlowSheets() As String, _
+    ByRef FlowRows() As Long, _
+    ByRef SheetText As String, _
+    ByRef RowNumber As Long)
 '
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-    Dim Probe              As Variant   'Item read only to test the key
-
-        If Len(Key) = 0 Then Exit Function
-        On Error Resume Next
-        Probe = Items.Item(Key)
-        HasKey = (Err.Number = 0)
-        Err.Clear
-        On Error GoTo 0
-End Function
-
-
-Private Function IsNumber(ByVal Value As Variant) As Boolean
-'------------------------------------------------------------------------------
+'-------------------------------------------------------------------------------
+'                     PLACE A FINDING ON ITS SHEET AND ROW
+'-------------------------------------------------------------------------------
 ' PURPOSE
-'   Return True for a numeric cell value; text that looks like a number is
-'   not accepted, so that a number stored as text is reported.
+'   Returns the sheet and row a finding of the sheet route comes from
 '
-' UPDATED
-'   2026-11-13
-'------------------------------------------------------------------------------
-        Select Case VarType(Value)
-            Case vbInteger, vbLong, vbSingle, vbDouble, vbCurrency, vbDecimal, vbByte, 20
-                IsNumber = True
+' WHY THIS EXISTS
+'   The records of the files written from the sheets are numbered from
+'   the rows that hold a value; the user corrects a row, not a record
+'
+' INPUTS
+'   FileText
+'     The file of the finding: run, assets or flows
+'
+'   Record
+'     Its record; 0 for the header
+'
+'   ColumnName
+'     Its column; vbNullString for none
+'
+'   RunFields
+'     The fields of the Run sheet, from index 1
+'
+'   RunRows
+'     Their rows
+'
+'   AssetSheets
+'     The sheet of each record of assets.csv, index 0 the header
+'
+'   AssetRows
+'     Its row
+'
+'   FlowSheets
+'     The sheet of each record of flows.csv, index 0 the header
+'
+'   FlowRows
+'     Its row
+'
+'   SheetText
+'     Output: the sheet
+'
+'   RowNumber
+'     Output: the row; 0 when no row applies
+'
+' RETURNS
+'   Nothing
+'
+' BEHAVIOR
+'   A finding of run.csv is placed on the row of its field, or on no row
+'   when it names none. A finding of the header of flows.csv is placed on
+'   both flow sheets, whose headers make that header
+'
+' ERROR POLICY
+'   None
+'
+' DEPENDENCIES
+'   LCR_Excel_Layout
+'
+' NOTES
+'   A record number outside the map, which the sheet route never gives,
+'   is placed on its sheet without a row
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "M_Main.LocateFinding"
+
+    Dim FieldIndex              As Long         'Field of the Run sheet being compared
+
+'-------------------------------------------------------------------------------
+' PLACE THE FINDING
+'-------------------------------------------------------------------------------
+    'Find the sheet and row by the file of the finding
+        RowNumber = 0
+        Select Case FileText
+            Case "run"
+                SheetText = LCR_SHEET_RUN
+                For FieldIndex = 1 To UBound(RunFields)
+                    If RunFields(FieldIndex) = ColumnName Then
+                        RowNumber = RunRows(FieldIndex)
+                        Exit For
+                    End If
+                Next FieldIndex
+            Case "assets"
+                SheetText = LCR_SHEET_ASSETS
+                If Record >= 0 And Record <= UBound(AssetRows) Then
+                    RowNumber = AssetRows(Record)
+                End If
+            Case "flows"
+                If Record = 0 Then
+                    SheetText = LCR_SHEET_OUTFLOWS & ", " & LCR_SHEET_INFLOWS
+                    RowNumber = FlowRows(0)
+                ElseIf Record <= UBound(FlowRows) Then
+                    SheetText = FlowSheets(Record)
+                    RowNumber = FlowRows(Record)
+                Else
+                    SheetText = LCR_SHEET_OUTFLOWS & ", " & LCR_SHEET_INFLOWS
+                End If
+            Case Else
+                SheetText = FileText
         End Select
+
+End Sub
+
+Private Function FileLabel( _
+    ByVal FromFolder As Boolean, _
+    ByVal FileIndex As Long) As String
+'
+'-------------------------------------------------------------------------------
+'                          NAME WHERE A FILE CAME FROM
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Returns the file name on disk for the folder route, or the sheets the
+'   file was written from for the sheet route
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Name the file or its sheets
+        If FromFolder Then
+            FileLabel = LCR_API_Contract_FileOnDisk(FileIndex)
+        Else
+            Select Case FileIndex
+                Case 1
+                    FileLabel = LCR_SHEET_RUN
+                Case 2
+                    FileLabel = LCR_SHEET_ASSETS
+                Case 3
+                    FileLabel = LCR_SHEET_OUTFLOWS & ", " & LCR_SHEET_INFLOWS
+                Case Else
+                    FileLabel = vbNullString
+            End Select
+        End If
+
+End Function
+
+Private Function FileNumber( _
+    ByVal FileText As String) As Long
+'
+'-------------------------------------------------------------------------------
+'                         NUMBER A FILE OF THE CONTRACT
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Returns the index of a file named as findings name it: 1 for run, 2
+'   for assets, 3 for flows, 0 for another name
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Dim FileIndex   As Long     'File being compared
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Compare the name with each file of the contract
+        FileNumber = 0
+        For FileIndex = 1 To LCR_API_Contract_FileCount()
+            If LCR_API_Contract_FileName(FileIndex) = FileText Then
+                FileNumber = FileIndex
+                Exit For
+            End If
+        Next FileIndex
+
+End Function
+
+Private Sub ClearOutputArea()
+
+'
+'-------------------------------------------------------------------------------
+'                              EMPTY EVERY OUTPUT
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Empties the rows of Results, LineCalc and Checks and resets the status
+'   of Results; formats and formulas outside those rows are kept
+'
+' WHY THIS EXISTS
+'   Every command starts from empty outputs, so that no earlier figure or
+'   finding looks current (#263)
+'
+' INPUTS
+'   None
+'
+' RETURNS
+'   Nothing
+'
+' BEHAVIOR
+'   Clears each output from its first row down to its last used row
+'
+' ERROR POLICY
+'   Raises LCR_EXCEL_ERR_SHEET_MISSING when an output sheet is missing
+'
+' DEPENDENCIES
+'   ClearRows, LCR_Excel_Sheets_GetSheet, LCR_Excel_Layout
+'
+' NOTES
+'   None
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "M_Main.ClearOutputArea"
+
+'-------------------------------------------------------------------------------
+' CLEAR
+'-------------------------------------------------------------------------------
+    'Empty the rows of each output
+        ClearRows LCR_SHEET_RESULTS, LCR_RESULTS_FIRST_ROW, LCR_RESULTS_FIRST_COL, LCR_RESULTS_WIDTH
+        ClearRows LCR_SHEET_LINECALC, LCR_LINECALC_FIRST_ROW, LCR_LINECALC_FIRST_COL, LCR_LINECALC_WIDTH
+        ClearRows LCR_SHEET_CHECKS, LCR_CHECKS_FIRST_ROW, LCR_CHECKS_FIRST_COL, LCR_CHECKS_WIDTH
+    'Reset the status of Results
+        LCR_Excel_Sheets_GetSheet(LCR_SHEET_RESULTS).Cells(LCR_RESULTS_STATUS_ROW, LCR_RESULTS_FIRST_COL).Value = _
+            RESULTS_EMPTY
+
+End Sub
+
+Private Sub ClearRows( _
+    ByVal SheetName As String, _
+    ByVal FirstRow As Long, _
+    ByVal FirstCol As Long, _
+    ByVal ColumnCount As Long)
+'
+'-------------------------------------------------------------------------------
+'                         EMPTY THE ROWS OF ONE OUTPUT
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Clears the contents of ColumnCount columns from FirstCol, from
+'   FirstRow down to the last row of the used range
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Dim Sheet       As Worksheet    'The output sheet
+    Dim Used        As Range        'Its used range
+    Dim LastRow     As Long         'Last row of the used range
+
+'-------------------------------------------------------------------------------
+' CLEAR
+'-------------------------------------------------------------------------------
+    'Clear down to the last used row, keeping the formats; Range.End is
+    'not used, because LibreOffice cannot run it on a hidden document
+        Set Sheet = LCR_Excel_Sheets_GetSheet(SheetName)
+        Set Used = Sheet.UsedRange
+        LastRow = Used.Row + Used.Rows.Count - 1
+        If LastRow >= FirstRow Then
+            Sheet.Range(Sheet.Cells(FirstRow, FirstCol), Sheet.Cells(LastRow, FirstCol + ColumnCount - 1)) _
+                .ClearContents
+        End If
+        Set Used = Nothing
+        Set Sheet = Nothing
+
+End Sub
+
+Private Function TimeStamp() As String
+
+'
+'-------------------------------------------------------------------------------
+'                       WRITE THE TIME WITHOUT THE LOCALE
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Returns the current date and time as YYYY-MM-DD HH:MM:SS
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Dim Moment      As Date     'The time written
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Write each part with a fixed width
+        Moment = Now
+        TimeStamp = CStr(Year(Moment)) & "-" & Right$("0" & CStr(Month(Moment)), 2) & "-" & _
+            Right$("0" & CStr(Day(Moment)), 2) & " " & Right$("0" & CStr(Hour(Moment)), 2) & ":" & _
+            Right$("0" & CStr(Minute(Moment)), 2) & ":" & Right$("0" & CStr(Second(Moment)), 2)
+
 End Function

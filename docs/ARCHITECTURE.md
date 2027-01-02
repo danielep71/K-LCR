@@ -7,9 +7,11 @@
 > refactoring of v0.3.0 builds: what the Excel host, the public VBA API and the
 > core each own, how a run travels between them, and the gate that keeps them
 > apart. Only `LCR_API_Sha256`, `LCR_API_Utf8`, `LCR_API_Contract`,
-> `LCR_API_Csv`, `LCR_API_Reconcile`, `LCR_API_InputContract` and
-> `LCR_Excel_Files` exist in `src/` so far (#259); the prototype keeps its own layout ([PROTOTYPE.md](PROTOTYPE.md))
-> until #257 moves it. The direction and the
+> `LCR_API_Csv`, `LCR_API_Reconcile`, `LCR_API_InputContract`,
+> `LCR_Excel_Files`, `LCR_Excel_Sheets` and `LCR_Excel_Layout` exist in `src/`
+> so far (#259). The input sheets follow the input contract and the commands
+> validate a run, but the prototype's `M_Main` still holds them and its
+> calculation is stopped ([PROTOTYPE.md](PROTOTYPE.md)) until #257 moves it. The direction and the
 > boundaries come from [REPOSITORY_STRUCTURE.md](REPOSITORY_STRUCTURE.md); the
 > names, types and contracts from [VBA house style](VBA_HOUSE_STYLE.md).
 
@@ -70,7 +72,7 @@ for #263.
 | --- | --- | --- | --- |
 | `LCR_API_Run` | The entry points; one run from bytes to result: fingerprint, parsing, validation, explicit identity, parameter selection, calculation, lineage | `ValidateRunLCR`, `CalculateRunLCR` | The API components below, `LCR_Core_EU_Calculation` |
 | `LCR_API_Errors` | The API's error numbers, and the mapping of any error raised inside a run to `CALC-INTERNAL` with a sanitized description | Error constants; `InternalFailure` | `LCR_Core_Types`, `LCR_Core_Diagnostics` |
-| `LCR_API_Utf8` | UTF-8 decoding of a file's bytes, with or without a byte-order mark; an invalid byte or a NUL is `LCR-ENCODING` | `LCR_API_Utf8_DecodeBytes` | — |
+| `LCR_API_Utf8` | UTF-8 decoding of a file's bytes, with or without a byte-order mark; an invalid byte or a NUL is `LCR-ENCODING`; UTF-8 encoding of a text, for the sheet route | `LCR_API_Utf8_DecodeBytes`, `LCR_API_Utf8_EncodeText` | — |
 | `LCR_API_Csv` | The CSV grammar of the input contract: records, `;` fields, `"` quoting, LF or CRLF; each record with its physical line, and the syntax problems of the reference validator | `LCR_API_Csv_ParseText` | — |
 | `LCR_API_InputContract` | The checks of the input contract in its documented order: file, field, run and record findings, one finding per field; the number grammar without the Windows locale; the file digests, the run fingerprint and the reconciliation rows | `LCR_API_InputContract_ValidateInput`, `LCR_API_InputContract_CheckValue`, `LCR_API_InputContract_Fingerprint` | `LCR_API_Utf8`, `LCR_API_Csv`, `LCR_API_Contract`, `LCR_API_Sha256`, `LCR_API_Reconcile` |
 | `LCR_API_Contract` | Generated from `data-contract.json` and `categories.json`: columns, allowed values, categories with their direction, level and collateral rule, exclusions, finding codes, and the SHA-256 of both files | Read-only accessors such as `LCR_API_Contract_LoadColumns` and `LCR_API_Contract_LoadCategories` | — |
@@ -83,10 +85,10 @@ for #263.
 
 | Component | Responsibility | Public members | Depends on |
 | --- | --- | --- | --- |
-| `LCR_Excel_Commands` | The buttons **Run**, **Validate** and **Clear**, and their unattended forms for scripts and tests | `RunLCR`, `ValidateInputs`, `ClearOutputs`, `AutomationRunLCR`, `AutomationValidate` | `LCR_API_Run`, the host components below |
+| `LCR_Excel_Commands` | The buttons **Run**, **Validate**, **Validate folder** and **Clear**, and their unattended forms for scripts and tests; until #257 they are in the prototype's `M_Main`, which validates and stops | `RunLCR`, `ValidateInputs`, `ValidateFolder`, `ClearOutputs`, `AutomationRunLCR`, `AutomationValidate`, `AutomationValidateFolder` | `LCR_API_Run`, the host components below |
 | `LCR_Excel_State` | Capture and restore of the Excel settings an operation changes, on success and on failure, keeping the first error when the restore fails too | `CaptureExcelState`, `RestoreExcelState` | — |
 | `LCR_Excel_Files` | The three files of a run folder read whole as bytes, a missing file reported as absent and an unreadable one as a host failure; the only module with file statements. The dialog that selects the folder comes with the commands | `LCR_Excel_Files_ReadRunFiles` | `LCR_API_Contract` for the file names |
-| `LCR_Excel_Sheets` | The sheet route: the input sheets, laid out in the contract's columns, written out as the same UTF-8 CSV bytes, so that one validator serves both routes (#259); sheet lookup by name | `SheetsToRunFiles`, `GetSheet` | `LCR_Excel_Layout` |
+| `LCR_Excel_Sheets` | The sheet route: the input sheets, laid out in the contract's columns, written out as the same UTF-8 CSV bytes, so that one validator serves both routes (#259), with the sheet and row of each record; numbers and dates written without the Windows locale; sheet lookup by name | `LCR_Excel_Sheets_SheetsToRunFiles`, `LCR_Excel_Sheets_CellText`, `LCR_Excel_Sheets_GetSheet` | `LCR_Excel_Layout`, `LCR_API_Utf8` |
 | `LCR_Excel_Output` | Writing a complete result: status cells, figures, components, record lineage and diagnostics; clearing the outputs; never a partial write (PD-09, #263) | `WriteResult`, `ClearOutputArea` | `LCR_Excel_Layout`, `LCR_Core_Types` |
 | `LCR_Excel_Layout` | The layout constants: sheet names, header rows, first rows and columns | Constants only | — |
 
@@ -279,12 +281,12 @@ not be reported, and `As Date`.
 | Sheet now | v0.3.0 | Register item |
 | --- | --- | --- |
 | Home, Readme | Kept; the buttons call `LCR_Excel_Commands` | — |
-| — | **Run**, added: profile, parameter set, register version and reporting date, entered by the user with no default, the input folder, and `run.csv` as read | PD-05, PD-15 |
-| Params | **Parameters**: read-only, the selected set's factors and limits with source and locator, its status and SHA-256; the editable catalogue factors and the FX table removed | PD-01, PD-06, PD-10 |
-| HQLA, Outflows, Inflows | The input sheets in the columns of `assets.csv` and `flows.csv` (the sheet route of #259); their user layout is #285 | PD-05 |
+| Params | **Run**, done in #259: the fields of `run.csv`, entered by the user, and the categories of each profile; the input folder is chosen by **Validate folder** and never stored | PD-05, PD-15 |
+| — | **Parameters**, added: read-only, the selected set's factors and limits with source and locator, its status and SHA-256; the editable catalogue factors and the FX table removed | PD-01, PD-06, PD-10 |
+| HQLA, Outflows, Inflows | The input sheets in the columns of `assets.csv` and `flows.csv`, done in #259 (the sheet route); their user layout is #285 | PD-05 |
 | Results | The result's status, `illustrative` flag, lineage and figures; no worksheet formula re-implementing Annex I or II | PD-07, PD-14 |
 | LineCalc | **Lineage**: the components and the record lineage of #260 | PD-14 |
-| Checks | **Diagnostics**: the findings and the diagnostics, with the contracts' codes | PD-12 |
+| Checks | **Diagnostics**: the findings and the diagnostics, with the contracts' codes; the input findings done in #259 | PD-12 |
 
 The full layout, with every range and the checks that keep it, is the layout
 contract of #282.

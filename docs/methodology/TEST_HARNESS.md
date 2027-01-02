@@ -106,7 +106,8 @@ instead, as [Recording host evidence](../../INSTALLATION.md#-recording-host-evid
 describes: it saves the log of each mode and the report of
 `VerifyExampleModes`. The recorded run of #15 used that route, through the
 unattended runner. `TEST_LCR_Excel_Evidence.SaveInputEvidence` saves the
-log of each unit suite of the API in the same way (#259).
+log of each unit suite of the API in the same way, and the records of the
+contract folders, the large run and the input sheets (#259).
 
 ## Log format
 

@@ -6,8 +6,10 @@ This contract defines the input of one K-LCR run: its files, their format, the
 fields and their units, what makes the input invalid, and how a run is traced.
 [data-contract.json](data-contract.json) is its machine-readable form, and
 [categories.json](categories.json) lists the categories of each profile.
-`tools/check_contract.py` is the reference validator: the future workbook
-importer follows the same contract and must give the same findings.
+`tools/check_contract.py` is the reference validator: the workbook's
+validator, `LCR_API_InputContract`, follows the same contract and gives the
+same findings, for a folder of CSV files and for the input sheets, which the
+workbook writes out as the same files (#259).
 
 The contract follows my applicability decisions A01 to A09
 ([APPLICABILITY.md](APPLICABILITY.md)). Passing the contract means that the

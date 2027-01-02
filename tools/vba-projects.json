@@ -9,9 +9,9 @@
     "src/workbook/shInflows.cls",
     "src/workbook/shLineCalc.cls",
     "src/workbook/shOutflows.cls",
-    "src/workbook/shParams.cls",
     "src/workbook/shReadme.cls",
-    "src/workbook/shResults.cls"
+    "src/workbook/shResults.cls",
+    "src/workbook/shRun.cls"
   ],
   "configurations": {
     "production": {
@@ -26,6 +26,8 @@
         "src/core/CORE_Config.bas",
         "src/core/CORE_Engine.bas",
         "src/host/excel/LCR_Excel_Files.bas",
+        "src/host/excel/LCR_Excel_Layout.bas",
+        "src/host/excel/LCR_Excel_Sheets.bas",
         "src/modules/LCR_Formulas.bas",
         "src/workbook/M_Main.bas"
       ]
@@ -42,6 +44,8 @@
         "src/core/CORE_Config.bas",
         "src/core/CORE_Engine.bas",
         "src/host/excel/LCR_Excel_Files.bas",
+        "src/host/excel/LCR_Excel_Layout.bas",
+        "src/host/excel/LCR_Excel_Sheets.bas",
         "src/modules/LCR_Formulas.bas",
         "src/workbook/M_Main.bas",
         "tests/host/TEST_LCR_Excel_Evidence.bas",
