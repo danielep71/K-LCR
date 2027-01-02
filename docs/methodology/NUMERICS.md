@@ -61,6 +61,12 @@ correct to 28 digits. It cannot change a comparison: reduced, its divisor is 3
 or 17, so it differs from every number with `p` decimal places by at least
 1/17 of a unit of place `p`, while its error is below 1/100 of that unit.
 
+The ratio divides by any amount, so a quotient correct to 28 digits can fall on
+the wrong side of a tie. It is therefore rounded with an exact comparison: the
+quotient gives the six decimal places below it, `low`, and the reported ratio is
+`low + 0.000001` when `buffer ≥ (low + 0.0000005) × net outflows`, otherwise
+`low`. The product follows the limit of places above.
+
 LibreOffice on Linux has no `CDec`. The components that use `Decimal` can
 therefore be executed only in Excel, and a change to them needs a run there
 before it is merged.
