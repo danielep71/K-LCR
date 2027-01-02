@@ -168,7 +168,7 @@ The script now prints the number of expectations with its verdict. This is a
 record of those runs, not a check that the repository repeats.
 
 For #259 I rewrote `run_lo_test.py` for the input sheets. On 2027-01-02 it
-passed all 58 expectations with LibreOffice 24.2.7.2 on Linux, with the
+passed all 70 expectations with LibreOffice 24.2.7.2 on Linux, with the
 development workbook of that branch:
 
 - 18 cell values written as `tools/sheet_route.py` writes them, numbers with a
@@ -181,11 +181,27 @@ development workbook of that branch:
 - four injected errors, on `Run`, `HQLA` and `Outflows`: the reference's
   findings, each placed on its sheet, row and column;
 - **Run LCR**: it validates, stops and leaves `Results` and `LineCalc` empty;
+- an amount of 1250.123456 in a cell with a currency format: accepted with
+  every digit;
+- **Validate inputs** with the header row of `Inflows` cleared: the outcome of
+  the reference, with no record from that sheet;
 - **Validate folder** on `eu-valid`, `invalid-fields` and `missing-file`: the
   findings of the reference, placed by file and physical line.
 
 LibreOffice runs `Range.End` through the document's window, which a hidden
 document does not have, so the workbook bounds the rows with `UsedRange`.
+
+On the same day I ran the Excel evidence of
+[INSTALLATION.md](../INSTALLATION.md#host-matrix) at commit `bc725d5`: in
+Excel, with a decimal comma, the template's sheets gave the same files,
+fingerprint and totals as the reference. That run calls the sheet writer and
+the validator, not the commands of `M_Main`, so I then called
+`AutomationValidate`, `AutomationRun` and `AutomationValidateFolder` in the
+same workbook ([record](https://github.com/danielep71/K-LCR/issues/259#issuecomment-8305631529)):
+each gave the outcome and the fingerprint or number of findings of the
+reference. An amount of 1250.123456 in the format `#,##0.00 €`, which Excel
+returns as a currency value, kept every digit. **Clear outputs** and the
+**Validate folder** dialog have not been run in Excel.
 
 ## Differences from the repository's decisions
 

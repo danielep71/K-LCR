@@ -149,11 +149,16 @@ Use only the categories an entry needs.
   the fingerprint, the digest of each file, every finding with its sheet and
   row (or file and line) and the reconciliation totals. `tools/sheet_route.py`
   writes the same files from a workbook in Python; `tools/run_lo_test.py`
-  compares the commands with `tools/check_contract.py` in LibreOffice (58
+  compares the commands with `tools/check_contract.py` in LibreOffice (70
   expectations passed on 2027-01-02), and the Excel run evidence adds
   `sheets.log`, which `check_excel_run.py` compares with the files the
-  commit's template gives. The sheet route has not yet been run in Excel
-  (#259).
+  commit's template gives. On 2027-01-02, at commit `bc725d5`, I ran the
+  evidence in Excel 16.0 (build 20625) on Windows 11 with a decimal comma: the
+  14 records written from the sheets, with their digests, fingerprint and
+  totals, equal the reference, and the run ended with `excel-run: PASS`. The
+  unattended forms of **Validate inputs**, **Run LCR** and **Validate folder**,
+  called in the same workbook, gave the reference's outcomes and fingerprints;
+  **Clear outputs** and the folder dialog have not been run in Excel (#259).
 
 ### Changed
 
