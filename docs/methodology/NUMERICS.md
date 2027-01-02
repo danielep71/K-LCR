@@ -44,6 +44,12 @@ the implementation checks that the digits of the two operands are at most 28
 together and stops with `CALC-INTERNAL` otherwise, instead of rounding without
 notice.
 
+The formula of `SRC-02` Annex I para 4 divides by 30, 60 and 85, so an excess
+liquid assets amount may not end and is then correct to 28 digits. That error
+cannot change a comparison: a number that does not end, with one of these
+divisors, differs from every amount with the digits allowed here by far more
+than the error.
+
 LibreOffice on Linux has no `CDec`. The components that use `Decimal` can
 therefore be executed only in Excel, and a change to them needs a run there
 before it is merged.
