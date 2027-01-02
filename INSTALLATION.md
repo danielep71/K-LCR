@@ -9,8 +9,9 @@ harness and a [prototype workbook](docs/PROTOTYPE.md) whose source and
 macro-free template are tracked. On 2026-12-11 its VBA was imported,
 compiled and run in Excel on one host, with the neutral harness ending each of
 its modes as required, and on 2027-01-02 the input validator of the input
-contract ran there too ([host matrix](#host-matrix)); no LCR calculation is
-validated, and no workbook is released. This page says which hosts are
+contract ran there too, on run folders and on the workbook's input sheets
+([host matrix](#host-matrix)); no LCR calculation is validated, and no
+workbook is released. This page says which hosts are
 intended and which are tested, how to set up the repository checks, and how
 to build a workbook and record a run. Every step is marked **verified** (run
 and recorded) or **not executed** (planned, never run).
@@ -21,7 +22,7 @@ and recorded) or **not executed** (planned, never run).
 
 | Host | Intended status | Tested status |
 | --- | --- | --- |
-| Windows desktop Microsoft 365 Excel, 64-bit | Supported target | **Tested** on 2026-12-11 at `315c898`: Microsoft Excel 16.0 build 20527, 64-bit, VBA7; Windows 11 Enterprise 25H2, OS build 26200.9974; Italian locale. Build from the template, a second synchronization, compile, harness run and check: `excel-run: PASS` ([recorded run](https://github.com/danielep71/K-LCR/issues/15#issuecomment-7623271622), #15). **Tested** again on 2027-01-02 at `8e6af0c`: Microsoft Excel 16.0 build 20625, 64-bit, VBA7; Windows 11 Enterprise 25H2, OS build 26200.10251; decimal comma. The harness, the six unit suites of the API, the 8 folders of `tests/contract` and a flows.csv of 1,000,000 records (read in 0.1 s, validated in 250.8 s, peak working set 1,067 MiB): `excel-run: PASS` ([recorded run](https://github.com/danielep71/K-LCR/issues/259#issuecomment-8303446550), #259) |
+| Windows desktop Microsoft 365 Excel, 64-bit | Supported target | **Tested** on 2026-12-11 at `315c898`: Microsoft Excel 16.0 build 20527, 64-bit, VBA7; Windows 11 Enterprise 25H2, OS build 26200.9974; Italian locale. Build from the template, a second synchronization, compile, harness run and check: `excel-run: PASS` ([recorded run](https://github.com/danielep71/K-LCR/issues/15#issuecomment-7623271622), #15). **Tested** again on 2027-01-02 at `8e6af0c`: Microsoft Excel 16.0 build 20625, 64-bit, VBA7; Windows 11 Enterprise 25H2, OS build 26200.10251; decimal comma. The harness, the six unit suites of the API, the 8 folders of `tests/contract` and a flows.csv of 1,000,000 records (read in 0.1 s, validated in 250.8 s, peak working set 1,067 MiB): `excel-run: PASS` ([recorded run](https://github.com/danielep71/K-LCR/issues/259#issuecomment-8303446550), #259), and the same day on the same host at `bc725d5` with the input sheets: 14 records written from them as the reference writes them, the same suites and folders, and the flows.csv of 1,000,000 records (read in 0.1 s, validated in 122.6 s, peak working set 1,074 MiB): `excel-run: PASS` ([recorded run](https://github.com/danielep71/K-LCR/issues/259#issuecomment-8304945257), #259) |
 | Windows desktop Excel, 32-bit | Outside the initial target; its `#If` branches are checked statically | Not tested |
 | macOS, web, mobile or older Excel | Outside the initial target | Not tested |
 
