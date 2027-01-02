@@ -166,7 +166,11 @@ Use only the categories an entry needs.
   each and the text of its message.
   `tools/check_prototype_run.py` compares the log with `compute()` of
   `tools/lcr_spec.py` at the same commit, which is consistency with the
-  prototype's own model, not validation (#255).
+  prototype's own model, not validation. On 2027-01-02, in Excel 16.0 (build
+  20625) on Windows 11, every figure and all 46 lines equalled that model; the
+  self-test gave 22 of 22 before the run and `FAIL 3/25` after it, because
+  column Z of `Results` has the Text format and Excel keeps its check formulas
+  as text (#255).
 
 ### Changed
 

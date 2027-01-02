@@ -128,7 +128,27 @@ The macro-enabled workbook is not tracked. To build one:
 
 None of these steps has been run as part of this repository's checks. On
 2026-12-11 the development workbook was built and its VBA compiled in Excel
-(#15), but **Run LCR** and **Self-test** were not run there.
+(#15).
+
+On 2027-01-02 I ran the prototype's own calculation in Excel, with
+`tools/Run-KLCR-PrototypeRun.ps1`, at `8e6af0c`, the last commit that holds it:
+Excel 16.0 (build 20625), 64-bit, on Windows 11 with a decimal comma (#255).
+
+- On the demonstration data, and in the cases N1 and N2, the 18 figures of each
+  scope equal `compute()` of `tools/lcr_spec.py`, with a largest difference of
+  0.00000006; on the demonstration data the 46 rows of `LineCalc` do too. That
+  is consistency with the prototype's own model, not validation.
+- The self-test gave `PASS 22/22` before the run and `FAIL 3/25` after it. The
+  three failures are the formula checks in column Z of `Results`: the template
+  gives that column the Text format, so Excel keeps the formula as text and
+  never computes it, while LibreOffice computes it. The figures do not depend
+  on it, and #257 removes these worksheet formulas.
+- The buttons of `Results` overlap: Excel places **Run LCR**, **Self-test** and
+  **Clear outputs** in the same cell, D3. The macro assigned to each, run by
+  name, started; no mouse click was tested.
+
+The report of `tools/check_prototype_run.py` therefore ends with
+`prototype-run: FAIL`, 11 findings, all from that text formula.
 
 ## Building and smoke-testing it in LibreOffice
 
