@@ -1,0 +1,6 @@
+file;record_id;category;amount;included;reason;factor;weighted;figure
+assets;H01;BASEL-A-L1-COINS-BANKNOTES;600;Y;;0.5;300.0;level1
+assets;H02;BASEL-A-L2A-COVERED-BOND;900;Y;;0.5;450.0;level2a
+assets;H03;BASEL-A-L2B-RMBS;200;Y;;0.5;100.0;level2b
+flows;G01;BASEL-O-RET-STABLE;2000;Y;;0.5;1000.0;outflows
+flows;G02;BASEL-I-WHOLESALE-NONFIN;1500;Y;;0.5;750.0;inflows

@@ -1,0 +1,109 @@
+{
+ "schema": "klcr-result",
+ "result_version": 2,
+ "status": "calculated",
+ "illustrative": true,
+ "lineage": {
+  "run_fingerprint": "41b760a11e8bef62286984b1d0ca2604849c522d4ccbb7e0492becad7201e12b",
+  "input_contract_version": 1,
+  "parameter_set": "BASEL-LCR-2019-12-15",
+  "categories_version": 3,
+  "source_register_version": 1,
+  "code_commit": "2222222222222222222222222222222222222222",
+  "run_timestamp": "2027-01-02T12:00:00",
+  "parameter_set_sha256": "3d342ac32d475418c7a005136c4fa4d3fd5ac3befba3de3acf649c5101b081da",
+  "run_id": "SYN-BASEL-R1",
+  "profile": "BASEL",
+  "reporting_date": "2026-06-30",
+  "reporting_currency": "USD",
+  "perimeter_type": "CONSOLIDATED",
+  "perimeter_id": "SYN-GROUP-B",
+  "records_sha256": "7a627be3cc286471d0accca140857b386824107d46d305b5f0d5e89bf3564574",
+  "records_count": 5
+ },
+ "figures": {
+  "level1": "300.00",
+  "level2a": "450.00",
+  "level2b": "100.00",
+  "adjusted_level1": "300.00",
+  "adjusted_level2a": "450.00",
+  "adjusted_level2b": "100.00",
+  "adjustment_15_cap": "0.00",
+  "adjustment_40_cap": "250.00",
+  "liquidity_buffer": "600.00",
+  "outflows": "1000.00",
+  "inflows": "750.00",
+  "inflow_cap": "500.00",
+  "inflows_after_cap": "500.00",
+  "net_outflows": "500.00",
+  "lcr": "1.200000",
+  "surplus": "350.00",
+  "shortfall": "0.00"
+ },
+ "components": [
+  {
+   "category": "BASEL-A-L1-COINS-BANKNOTES",
+   "figure": "level1",
+   "amount": "600",
+   "excluded": "0",
+   "factor": "0.5",
+   "weighted": "300.0"
+  },
+  {
+   "category": "BASEL-A-L2A-COVERED-BOND",
+   "figure": "level2a",
+   "amount": "900",
+   "excluded": "0",
+   "factor": "0.5",
+   "weighted": "450.0"
+  },
+  {
+   "category": "BASEL-A-L2B-RMBS",
+   "figure": "level2b",
+   "amount": "200",
+   "excluded": "0",
+   "factor": "0.5",
+   "weighted": "100.0"
+  },
+  {
+   "category": "BASEL-I-WHOLESALE-NONFIN",
+   "figure": "inflows",
+   "amount": "1500",
+   "excluded": "0",
+   "factor": "0.5",
+   "weighted": "750.0"
+  },
+  {
+   "category": "BASEL-O-RET-STABLE",
+   "figure": "outflows",
+   "amount": "2000",
+   "excluded": "0",
+   "factor": "0.5",
+   "weighted": "1000.0"
+  }
+ ],
+ "diagnostics": [
+  {
+   "code": "CALC-ILLUSTRATIVE",
+   "severity": "warning",
+   "message": "The parameter set is illustrative: the result is not a regulatory figure.",
+   "refs": []
+  },
+  {
+   "code": "CALC-COMPOSITION-LIMIT",
+   "severity": "info",
+   "message": "The cap on Level 2 assets binds.",
+   "refs": [
+    "LEVEL2-MAXIMUM-SHARE"
+   ]
+  },
+  {
+   "code": "CALC-INFLOW-CAP",
+   "severity": "info",
+   "message": "The inflow cap binds.",
+   "refs": [
+    "INFLOW-CAP"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,138 @@
+{
+ "schema": "klcr-result",
+ "result_version": 2,
+ "status": "calculated",
+ "illustrative": true,
+ "lineage": {
+  "run_fingerprint": "faedc01dd8b691239c1e086e86c98aa163aa48d6907ba922b06e8feab6f36937",
+  "input_contract_version": 1,
+  "parameter_set": "EU-LCR-DA-2022-07-08",
+  "categories_version": 3,
+  "source_register_version": 1,
+  "code_commit": "2222222222222222222222222222222222222222",
+  "run_timestamp": "2027-01-02T12:00:00",
+  "parameter_set_sha256": "31c5ae33148d31e2cf405c8ae82452f0c5256589c4c511ae9e6c09de862f2d4a",
+  "run_id": "SYN-EU-R1",
+  "profile": "EU",
+  "reporting_date": "2026-06-30",
+  "reporting_currency": "EUR",
+  "perimeter_type": "INDIVIDUAL",
+  "perimeter_id": "SYN-BANK-A",
+  "records_sha256": "42e7f21036792c39cd5683b48b1300b9612baae6dd6d316c731d7031a8692a2f",
+  "records_count": 9
+ },
+ "figures": {
+  "level1_excl_ehqcb": "500.13",
+  "level1_ehqcb": "100.00",
+  "level2a": "150.00",
+  "level2b": "40.00",
+  "adjusted_level1_excl_ehqcb": "500.13",
+  "adjusted_level1_ehqcb": "100.00",
+  "adjusted_level2a": "150.00",
+  "adjusted_level2b": "40.00",
+  "limit_total": "790.13",
+  "limit_level1_excl_ehqcb": "1000.25",
+  "limit_level1": "1200.25",
+  "limit_level1_level2a": "1500.25",
+  "excess_liquid_assets": "0.00",
+  "liquidity_buffer": "790.13",
+  "outflows": "610.00",
+  "inflows": "150.00",
+  "inflow_cap": "300.00",
+  "inflows_after_cap": "150.00",
+  "net_outflows": "450.00",
+  "lcr": "1.755833",
+  "surplus": "565.13",
+  "shortfall": "0.00"
+ },
+ "components": [
+  {
+   "category": "EU-A-L1-CG-MS",
+   "figure": "level1_excl_ehqcb",
+   "amount": "1000.25",
+   "excluded": "0",
+   "factor": "0.5",
+   "weighted": "500.125"
+  },
+  {
+   "category": "EU-A-L1-EHQ-COVERED-BOND",
+   "figure": "level1_ehqcb",
+   "amount": "200",
+   "excluded": "0",
+   "factor": "0.5",
+   "weighted": "100.0"
+  },
+  {
+   "category": "EU-A-L2A-CORP-DEBT",
+   "figure": "level2a",
+   "amount": "300",
+   "excluded": "0",
+   "factor": "0.5",
+   "weighted": "150.0"
+  },
+  {
+   "category": "EU-A-L2B-SHARES",
+   "figure": "level2b",
+   "amount": "80",
+   "excluded": "60",
+   "factor": "0.5",
+   "weighted": "40.0"
+  },
+  {
+   "category": "EU-I-NONFIN-CUST",
+   "figure": "inflows",
+   "amount": "300",
+   "excluded": "90",
+   "factor": "0.5",
+   "weighted": "150.0"
+  },
+  {
+   "category": "EU-O-RETAIL-STABLE",
+   "figure": "outflows",
+   "amount": "1200",
+   "excluded": "0",
+   "factor": "0.5",
+   "weighted": "600.0"
+  },
+  {
+   "category": "EU-O-RETAIL-TERM-EXCLUDED",
+   "figure": "outflows",
+   "amount": "0",
+   "excluded": "70",
+   "factor": "0",
+   "weighted": "0"
+  }
+ ],
+ "diagnostics": [
+  {
+   "code": "CALC-ILLUSTRATIVE",
+   "severity": "warning",
+   "message": "The parameter set is illustrative: the result is not a regulatory figure.",
+   "refs": []
+  },
+  {
+   "code": "CALC-ASSET-EXCLUDED",
+   "severity": "info",
+   "message": "1 holding is left out of the buffer.",
+   "refs": [
+    "A005"
+   ]
+  },
+  {
+   "code": "CALC-CATEGORY-EXCLUDED",
+   "severity": "info",
+   "message": "1 record belongs to an exclusion category.",
+   "refs": [
+    "F002"
+   ]
+  },
+  {
+   "code": "CALC-OUTSIDE-HORIZON",
+   "severity": "info",
+   "message": "1 item matures after the horizon.",
+   "refs": [
+    "F004"
+   ]
+  }
+ ]
+}

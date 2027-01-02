@@ -1,6 +1,6 @@
 {
  "schema": "klcr-result",
- "result_version": 1,
+ "result_version": 2,
  "status": "calculated",
  "illustrative": true,
  "lineage": {
@@ -10,7 +10,8 @@
   "parameter_set_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
   "categories_version": 3,
   "source_register_version": 1,
-  "code_commit": ""
+  "code_commit": "",
+  "profile": "EU"
  },
  "figures": {
   "liquidity_buffer": "100",

@@ -1,0 +1,10 @@
+file;record_id;category;amount;included;reason;factor;weighted;figure
+assets;A001;EU-A-L1-CG-MS;1000.25;Y;;0.5;500.125;level1_excl_ehqcb
+assets;A002;EU-A-L1-EHQ-COVERED-BOND;200;Y;;0.5;100.0;level1_ehqcb
+assets;A003;EU-A-L2A-CORP-DEBT;300;Y;;0.5;150.0;level2a
+assets;A004;EU-A-L2B-SHARES;80;Y;;0.5;40.0;level2b
+assets;A005;EU-A-L2B-SHARES;50;N;CALC-ASSET-EXCLUDED;0.5;0;
+flows;F001;EU-O-RETAIL-STABLE;1200;Y;;0.5;600.0;outflows
+flows;F002;EU-O-RETAIL-TERM-EXCLUDED;70;N;CALC-CATEGORY-EXCLUDED;0;0;
+flows;F003;EU-I-NONFIN-CUST;310;Y;;0.5;155.0;inflows
+flows;F004;EU-I-NONFIN-CUST;90;N;CALC-OUTSIDE-HORIZON;0.5;0;

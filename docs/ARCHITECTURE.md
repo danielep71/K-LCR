@@ -105,7 +105,7 @@ with the template, as the host's sheets.
 No argument is `Optional` and none has a default (PD-15). The API compares the
 four identity arguments with `run.csv`; a difference rejects the run, because
 the caller asked for a run other than the files describe. The diagnostic code
-for that rejection is added with result version 2 (#260). The host takes the
+for that rejection is `CALC-RUN-IDENTITY` (#260). The host takes the
 four values from the cells of the **Run** sheet, where the user enters them,
 or from the arguments of the unattended commands; it never fills one in.
 
@@ -154,9 +154,9 @@ The input components do not build these records yet. `LCR_API_Csv`,
 parallel arrays by reference, numbered from 1, with their counts, and declare
 no `Type`. LibreOffice, which runs the unit suites in CI, cannot use a
 `Public Type` declared in another module: the call fails with error 91, as I
-found on 2026-12-30 under #259. Whether the request and the result keep
-`Type` records, which then only Excel could test, or pass parallel arrays in
-the same way is decided by #257.
+found on 2026-12-30 under #259. I confirmed the `Type` records for the request
+and the result on 2027-01-02, although only Excel can then test the code that
+passes them between modules (#257).
 
 | Record | Fields (VBA type) |
 | --- | --- |
@@ -198,8 +198,9 @@ the time and the memory used.
 
 A worksheet holds at most 1,048,576 rows. The input sheets fit the contract's
 limit of one million records, but the record lineage of a run with two full
-files does not fit one sheet; how the workbook shows it, and the result file
-that holds all of it, are for #260 and the layout contract of #282.
+files does not fit one sheet. The result file `records.csv` holds all of it, and
+the sheet shows the components only when the records do not fit
+([result contract](methodology/PARAMETERS_AND_RESULTS.md#in-the-workbook)).
 
 ### File reading and hashing
 
@@ -231,12 +232,12 @@ the gate for parameter sets.
 | Internal | Any error raised inside the API or the core | A `failed` result with `CALC-INTERNAL` and a sanitized description; no client data in the message |
 | Host failure | The host: a missing sheet, an unreadable file, a failed restore | Reported to the user by the host, apart from any result; the earlier outputs are not left as current |
 
-Which status each error diagnostic gives is decided by #263, together with
-result version 2 of #260; the table above does not change the result contract
-of version 1. The error numbers stay in the house range,
-`vbObjectError + 2048` to `vbObjectError + 4095`, in three blocks: the core
-from 2048, the API from 2304 and the host from 2560. #257 fixes each number
-when it writes the code, before any caller depends on it.
+Which status each error diagnostic gives is decided by #263; the table above
+does not change the [result contract](methodology/PARAMETERS_AND_RESULTS.md#-results).
+The error numbers stay in the house range, `vbObjectError + 2048` to
+`vbObjectError + 4095`, in three blocks: the core from 2048, the API from 2304
+and the host from 2560. #257 fixes each number when it writes the code, before
+any caller depends on it.
 
 ## 🧱 Layer gate
 
@@ -372,6 +373,7 @@ independent expected values (PD-11, #264).
 ## 🚫 What this design does not settle
 
 - Exact signatures and error numbers: #257 and #259.
-- The result version 2 and its record lineage: #260; the run statuses: #263.
+- The run statuses: #263. Result version 2 and its record lineage are in the
+  [result contract](methodology/PARAMETERS_AND_RESULTS.md#-results) (#260).
 - The input contract version 2 for the unwind: #275, from my decision on PD-04.
 - The layout of each sheet: #282 and #285.
