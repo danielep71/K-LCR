@@ -159,6 +159,18 @@ Use only the categories an entry needs.
   unattended forms of **Validate inputs**, **Run LCR** and **Validate folder**,
   called in the same workbook, gave the reference's outcomes and fingerprints;
   **Clear outputs** and the folder dialog have not been run in Excel (#259).
+- Tooling: `tools/Run-KLCR-PrototypeRun.ps1` records the prototype's own
+  calculation in Excel at `8e6af0c`, the last commit on which it calculates:
+  both self-tests, every figure of the demonstration data, six cases with an
+  input error, a stop or a clear, and, for four buttons, the macro assigned to
+  each and the text of its message.
+  `tools/check_prototype_run.py` compares the log with `compute()` of
+  `tools/lcr_spec.py` at the same commit, which is consistency with the
+  prototype's own model, not validation. On 2027-01-02, in Excel 16.0 (build
+  20625) on Windows 11, every figure and all 46 lines equalled that model; the
+  self-test gave 22 of 22 before the run and `FAIL 3/25` after it, because
+  column Z of `Results` has the Text format and Excel keeps its check formulas
+  as text (#255).
 - Tooling: `tools/Run-KLCR-NumericsMeasure.ps1` measures in Excel, with
   `tests/host/TEST_LCR_Numerics.bas`, how each candidate arithmetic sums
   1,000,000 weighted synthetic amounts: whether reversing the records changes

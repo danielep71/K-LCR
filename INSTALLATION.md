@@ -529,3 +529,31 @@ The check cannot see Excel: the compile result, the references and the
 Windows build are the runner's own record, written by hand or by
 `Run-KLCR-ExcelEvidence.ps1`. A `PASS` says the evidence is
 consistent with the commit; it validates no LCR calculation.
+
+<a id="prototype-run"></a>
+
+### Recording the prototype's calculation
+
+Since #259 **Run LCR** validates and stops, so the prototype's own
+calculation can be recorded only on an earlier commit (#255). With Excel
+closed, from the repository folder:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Run-KLCR-PrototypeRun.ps1
+```
+
+The script checks out `8e6af0c`, the last commit on which the prototype
+calculates, in a worktree next to the checkout; builds and compiles the
+development workbook there; runs the self-test, **Run LCR**,
+**Validate inputs** and the cases N1 to N6 without a prompt; then shows Excel
+for a few seconds and, for **Run LCR**, **Self-test**, **Validate inputs** and
+**Clear outputs**, reads the macro assigned to the button, runs it, and records
+and closes its message. Nothing is asked; leave that Excel alone until the
+script ends. It makes no mouse click, so the click itself is not tested.
+
+It switches *Trust access to the VBA project object model* on for the run and
+restores it, never saves the workbook after the build and removes the
+worktree. `test-results\prototype-run\` keeps the log and the report of
+`tools/check_prototype_run.py`, which ends with `prototype-run: PASS`, `FAIL`
+or `NOT_RUN` (exit 0, 1 or 2). A `PASS` is consistency with the prototype's
+own model, `compute()` of `tools/lcr_spec.py`, not validation.
