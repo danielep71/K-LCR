@@ -37,18 +37,29 @@ Two consequences:
 
 ## 📐 Precision
 
-`Decimal` holds up to 28 significant digits for any number. A total of
-1,000,000 amounts of 15 digits has at most 21, so its product with a factor of
-up to 7 significant digits is exact. The contract allows factors of up to 15:
-the implementation checks that the digits of the two operands are at most 28
-together and stops with `CALC-INTERNAL` otherwise, instead of rounding without
-notice.
+`Decimal` holds up to 28 digits, and at most 28 of them after the separator. A
+product or a sum beyond that is rounded without notice, possibly to zero. So
+the implementation counts, before each sum and product, the **places** the
+exact result needs: its digits before the separator plus its decimal places,
+zeros after the separator included.
 
-The formula of `SRC-02` Annex I para 4 divides by 30, 60 and 85, so an excess
-liquid assets amount may not end and is then correct to 28 digits. That error
-cannot change a comparison: a number that does not end, with one of these
-divisors, differs from every amount with the digits allowed here by far more
-than the error.
+| Operation | Digits before the separator | Decimal places |
+| --- | --- | --- |
+| Product | The sum of those of the two factors | The sum of those of the two factors |
+| Sum or difference | The larger of the two, plus 1 | The larger of the two |
+
+A result that needs more than 26 places stops the calculation with
+`CALC-INTERNAL` before any digit is lost. An exact total that `Decimal` cannot
+read stops it in the same way. A total of 1,000,000 amounts of up to 13 digits
+before the separator and 2 after needs 21, which leaves room for a factor and a
+limit of 2 decimal places each; an amount of `0.0000000000000000000000000001`,
+which the input contract accepts, stops the run.
+
+Two places stay free for the formula of `SRC-02` Annex I para 4, which
+multiplies by 100/30, 100/60 and 100/85. Such a quotient may not end and is then
+correct to 28 digits. It cannot change a comparison: reduced, its divisor is 3
+or 17, so it differs from every number with `p` decimal places by at least
+1/17 of a unit of place `p`, while its error is below 1/100 of that unit.
 
 LibreOffice on Linux has no `CDec`. The components that use `Decimal` can
 therefore be executed only in Excel, and a change to them needs a run there
