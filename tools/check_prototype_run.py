@@ -12,7 +12,8 @@ against the commit it names, without Excel:
   and the formula check against compute() and the data of tools/lcr_spec.py at
   that commit;
 - the cases N1 to N6: which figures are written, withheld, cleared or left;
-- the four buttons, clicked by a person: each started its command.
+- the four buttons: each is on its sheet, visible, with its macro assigned, and
+  that macro, run by name, shows its message. No mouse click is recorded.
 
 The figures are equal within an absolute 0.000001 or a relative 0.000000001
 (the ratio within an absolute 0.000000001), the default bounds of
@@ -68,8 +69,8 @@ STEPS = (
     ("N6", "M_Main.AutomationRun"), ("N6", "M_Main.AutomationValidate"),
 )
 SNAPSHOTS = ("BASE", "BASE-VALIDATED", "N1", "N2", "N3", "N4", "N5", "N6")
-BUTTONS = (("Results", "Run LCR"), ("Results", "Self-test"), ("HQLA", "Validate inputs"),
-           ("Results", "Clear outputs"))
+BUTTONS = (("Results", "Run LCR", "RunLCR"), ("Results", "Self-test", "RunSelfTest"),
+           ("HQLA", "Validate inputs", "ValidateInputs"), ("Results", "Clear outputs", "ClearOutputs"))
 ESCAPE = re.compile(r"\\(.)")
 PATH = re.compile(r"[A-Za-z]:\\|\\\\\w|/(?:home|Users)/")
 
@@ -94,7 +95,7 @@ class Run:
     meta: dict[str, str] = field(default_factory=dict)
     steps: list[Step] = field(default_factory=list)
     cells: dict[str, dict[tuple[str, str], Value]] = field(default_factory=dict)
-    buttons: list[tuple[str, str, str, str, str]] = field(default_factory=list)
+    buttons: list[tuple[str, str, str, str, str, str, str]] = field(default_factory=list)
     complete: bool = False
 
     def cell(self, snapshot: str, sheet: str, address: str) -> Value | None:
@@ -143,8 +144,8 @@ def parse(text: str) -> Run:
                     run.cells[name] = {}
                 case "cell", [name, sheet, address, value_kind, value]:
                     run.cells[name][(sheet, address)] = parse_value(value_kind, value)
-                case "button", [sheet, label, outcome, title, message]:
-                    run.buttons.append((sheet, label, outcome, title, message))
+                case "button", [sheet, label, address, macro, outcome, title, message]:
+                    run.buttons.append((sheet, label, address, macro, outcome, title, message))
                 case "end", ["complete"]:
                     run.complete = True
                 case _:
@@ -357,15 +358,15 @@ class Checker:
         return {address: value for address, value in self.results(snapshot).items() if address != "C4"}
 
     def check_buttons(self) -> None:
-        self.report.append("Buttons, clicked by a person:")
-        done = tuple((sheet, label) for sheet, label, *_ in self.run.buttons)
+        self.report.append("Buttons, their assigned macro run by name (no mouse click):")
+        done = tuple((sheet, label, macro) for sheet, label, _, macro, *_ in self.run.buttons)
         self.expect(done == BUTTONS, f"the buttons recorded are {done}")
         results = {(step.case, step.macro): step.result for step in self.run.steps}
         messages = {"Run LCR": results.get(("BASE", "M_Main.AutomationRun")), "Self-test": "PASS 25/25",
                     "Validate inputs": results.get(("BASE", "M_Main.AutomationValidate")),
                     "Clear outputs": f"Results C4: {CLEARED}"}
-        for sheet, label, outcome, title, message in self.run.buttons:
-            self.report.append(f"  {label} ({sheet}): {outcome}; [{title}] {message}")
+        for sheet, label, address, macro, outcome, title, message in self.run.buttons:
+            self.report.append(f"  {label} ({sheet} {address}, {macro}): {outcome}; [{title}] {message}")
             self.expect(outcome == "started" and message == messages.get(label),
                         f"button {label}: {outcome}, {message!r}, expected {messages.get(label)!r}")
 

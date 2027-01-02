@@ -546,10 +546,10 @@ The script checks out `8e6af0c`, the last commit on which the prototype
 calculates, in a worktree next to the checkout; builds and compiles the
 development workbook there; runs the self-test, **Run LCR**,
 **Validate inputs** and the cases N1 to N6 without a prompt; then shows Excel
-and asks for four clicks, one at a time: **Run LCR**, **Self-test**,
-**Validate inputs** and **Clear outputs**. It reads the text of each message;
-press OK in each yourself. `-SkipButtons` leaves the clicks out, and the check
-then fails for want of them.
+for a few seconds and, for **Run LCR**, **Self-test**, **Validate inputs** and
+**Clear outputs**, reads the macro assigned to the button, runs it, and records
+and closes its message. Nothing is asked; leave that Excel alone until the
+script ends. It makes no mouse click, so the click itself is not tested.
 
 It switches *Trust access to the VBA project object model* on for the run and
 restores it, never saves the workbook after the build and removes the

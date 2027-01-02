@@ -15,9 +15,10 @@ commit, by default 8e6af0c, the last one on which the prototype calculates:
    demonstration data, the self-test again, Validate inputs; then the cases
    N1 to N6, each on a fresh copy. It calls the forms of the commands that
    show no message box.
-4. Unless -SkipButtons is given, in a visible Excel: asks you to click four
-   buttons, one at a time, and reads the text of each message box. Press OK
-   in each message yourself.
+4. In a visible Excel, for four buttons: reads from the sheet where the button
+   is, whether it is visible and the macro assigned to it, runs that macro as
+   the button would, records the text of its message box and closes it. It
+   makes no mouse click. Leave that Excel alone for the few seconds it shows.
 5. Writes test-results\prototype-run\prototype-run.log in the checkout: each
    outcome, the Excel state before and after each step, and every non-empty
    cell of Results, LineCalc and Checks at full precision. It holds no path,
@@ -32,19 +33,13 @@ VBA project object model is switched on for the run and restored at the end.
 .PARAMETER Commit
 The commit to run. Default: 8e6af0c51a86c63d412c4194008d94c4ab5d09b7.
 
-.PARAMETER SkipButtons
-Leaves out step 4; the check then reports the buttons as not recorded.
-
 .PARAMETER Python
 The Python that runs the check. Default: the checkout's
 .venv\Scripts\python.exe when it exists, otherwise "python".
 
 .PARAMETER TimeoutSeconds
-The time limit of each unattended step, after which Excel is stopped.
+The time limit of each step, after which Excel is stopped.
 Default 300.
-
-.PARAMETER ButtonSeconds
-How long the script waits for each click. Default 180.
 
 .NOTES
 Requirements: Windows desktop Excel 64-bit, Git and Python 3.13. A worktree
@@ -65,18 +60,11 @@ param(
     [string]$Commit = "8e6af0c51a86c63d412c4194008d94c4ab5d09b7",
 
     [Parameter(Mandatory = $false)]
-    [switch]$SkipButtons,
-
-    [Parameter(Mandatory = $false)]
     [string]$Python,
 
     [Parameter(Mandatory = $false)]
     [ValidateRange(30, 7200)]
-    [int]$TimeoutSeconds = 300,
-
-    [Parameter(Mandatory = $false)]
-    [ValidateRange(10, 3600)]
-    [int]$ButtonSeconds = 180
+    [int]$TimeoutSeconds = 300
 )
 
 Set-StrictMode -Version Latest
@@ -138,14 +126,15 @@ function Get-WindowsName {
 }
 
 function Initialize-Native {
-    # Reads the message boxes of the Excel process (window class #32770):
-    # Excel answers no other call while one is open.
+    # Reads and closes the message boxes of the Excel process (window class
+    # #32770) on a thread of its own: Excel answers no call while one is open.
     if ("KLcr.Dialogs" -as [type]) { return }
     Add-Type -TypeDefinition @"
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 namespace KLcr {
     public static class Dialogs {
         private delegate bool EnumProc(IntPtr window, IntPtr data);
@@ -158,6 +147,10 @@ namespace KLcr {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr size, StringBuilder text,
             uint flags, uint milliseconds, out IntPtr result);
+        [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
+        private static readonly List<string[]> messages = new List<string[]>();
+        private static volatile bool answering;
+        private static Thread thread;
         private static string ClassOf(IntPtr window) {
             StringBuilder text = new StringBuilder(256);
             GetClassName(window, text, text.Capacity);
@@ -174,12 +167,12 @@ namespace KLcr {
             GetWindowThreadProcessId(window, out id);
             return (int)id;
         }
-        // The title and the text of the first visible message box, or null.
-        public static string[] Find(int processId) {
-            string[] found = null;
+        private static IntPtr Find(int processId, out string title, out string text) {
+            IntPtr found = IntPtr.Zero;
+            List<string> parts = new List<string>();
             EnumWindows(delegate(IntPtr window, IntPtr data) {
                 if (!IsWindowVisible(window) || ProcessOf(window) != processId || ClassOf(window) != "#32770") { return true; }
-                List<string> parts = new List<string>();
+                found = window;
                 EnumChildWindows(window, delegate(IntPtr child, IntPtr more) {
                     if (ClassOf(child) == "Static") {
                         string part = TextOf(child);
@@ -187,10 +180,46 @@ namespace KLcr {
                     }
                     return true;
                 }, IntPtr.Zero);
-                found = new string[] { TextOf(window), string.Join("\n", parts.ToArray()) };
                 return false;
             }, IntPtr.Zero);
+            title = found == IntPtr.Zero ? "" : TextOf(found);
+            text = string.Join("\n", parts.ToArray());
             return found;
+        }
+        // Records each message box once, after two equal readings, and closes it.
+        private static void Answer(int processId) {
+            IntPtr last = IntPtr.Zero;
+            IntPtr recorded = IntPtr.Zero;
+            string lastText = "";
+            while (answering) {
+                string title;
+                string text;
+                IntPtr window = Find(processId, out title, out text);
+                if (window != IntPtr.Zero && window == last && text == lastText) {
+                    if (window != recorded) {
+                        lock (messages) { messages.Add(new string[] { title, text }); }
+                        recorded = window;
+                    }
+                    PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                }
+                if (window == IntPtr.Zero) { recorded = IntPtr.Zero; }
+                last = window;
+                lastText = text;
+                Thread.Sleep(200);
+            }
+        }
+        public static void Start(int processId) {
+            lock (messages) { messages.Clear(); }
+            answering = true;
+            thread = new Thread(delegate() { Answer(processId); });
+            thread.IsBackground = true;
+            thread.Start();
+        }
+        // The title and the text of every message box since Start.
+        public static string[][] Stop() {
+            answering = false;
+            thread.Join();
+            lock (messages) { return messages.ToArray(); }
         }
     }
 }
@@ -351,50 +380,50 @@ function Invoke-Compile {
     $vbe.MainWindow.Visible = $false
 }
 
-function Invoke-WhenReady {
-    # A call to an Excel that a person is using: repeated while it is busy.
-    param([Parameter(Mandatory = $true)][scriptblock]$Call)
-    for ($attempt = 1; ; $attempt++) {
-        try { return (& $Call) }
-        catch {
-            if ($attempt -ge 20) { throw }
-            Start-Sleep -Milliseconds 500
-        }
-    }
-}
-
-function Wait-Button {
-    # Asks for one click and records what followed: the message box, or for
-    # a command without one the new text of Results C4.
+function Invoke-Button {
+    # One button: its cell and macro as the sheet holds them, then that macro,
+    # run by name, and its message box; for a command without one, the text
+    # of Results C4.
     param(
         [Parameter(Mandatory = $true)][string]$SheetName,
-        [Parameter(Mandatory = $true)][string]$Label,
-        [Parameter(Mandatory = $false)][string]$StatusText
+        [Parameter(Mandatory = $true)][string]$Label
     )
-    Invoke-WhenReady { $script:workbook.Worksheets.Item($SheetName).Activate() }
-    Write-Host ""
-    Write-Host ">>> In Excel, sheet ${SheetName}: click the button ""$Label""." -ForegroundColor Yellow
-    $deadline = (Get-Date).AddSeconds($ButtonSeconds)
-    $found = $null
-    while ($null -eq $found -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Milliseconds 300
-        $found = [KLcr.Dialogs]::Find($script:excelId)
-        if ($null -eq $found -and $StatusText) {
-            try { $status = [string]$script:workbook.Worksheets.Item("Results").Range("C4").Value2 } catch { $status = "" }
-            if ($status -eq $StatusText) { $found = @("(no message box)", "Results C4: $status") }
-        }
+    $sheet = $script:workbook.Worksheets.Item($SheetName)
+    $sheet.Activate()
+    $button = $null
+    foreach ($shape in $sheet.Shapes) {
+        if ([string]$shape.Name -like "Btn_*" -and [string]$shape.TextFrame2.TextRange.Text -eq $Label) { $button = $shape }
     }
-    if ($null -eq $found) {
-        $seen = Read-Host "No effect of the click was seen. Type what Excel showed, or press Enter"
-        Add-Record -Fields @("button", $SheetName, $Label, "not seen", "", $seen)
+    if ($null -eq $button) {
+        Add-Record -Fields @("button", $SheetName, $Label, "", "", "no button", "", "")
+        Write-Host "Button ${Label} (${SheetName}): not on the sheet"
         return
     }
-    Add-Record -Fields @("button", $SheetName, $Label, "started", $found[0], $found[1])
-    Write-Host "Recorded: [$($found[0])] $($found[1])"
-    if ($null -ne [KLcr.Dialogs]::Find($script:excelId)) {
-        Write-Host ">>> Press OK in that message." -ForegroundColor Yellow
-        while ($null -ne [KLcr.Dialogs]::Find($script:excelId)) { Start-Sleep -Milliseconds 300 }
+    $cell = [string]$button.TopLeftCell.Address($false, $false)
+    $macro = ([string]$button.OnAction).Split("!")[-1]
+    $title = ""
+    $text = ""
+    if ([int]$button.Visible -eq 0) { $outcome = "hidden" }
+    elseif ($macro -eq "") { $outcome = "no macro" }
+    else {
+        $outcome = "started"
+        $watchdog = Start-Watchdog -ProcessId $script:excelId
+        [KLcr.Dialogs]::Start($script:excelId)
+        try { $null = $script:excel.Run("'$($script:workbook.Name)'!$macro") }
+        catch { $outcome = "error: $($_.Exception.Message)" }
+        finally { $messages = @([KLcr.Dialogs]::Stop()) }
+        Stop-Watchdog -Watchdog $watchdog
+        if ($messages.Count -gt 0) {
+            $title = ($messages | ForEach-Object { $_[0] }) -join "`n"
+            $text = ($messages | ForEach-Object { $_[1] }) -join "`n"
+        }
+        else {
+            $title = "(no message box)"
+            $text = "Results C4: $([string]$script:workbook.Worksheets.Item("Results").Range("C4").Value2)"
+        }
     }
+    Add-Record -Fields @("button", $SheetName, $Label, $cell, $macro, $outcome, $title, $text)
+    Write-Host "Button ${Label} (${SheetName} ${cell}, macro ${macro}): $outcome; [$title] $text"
 }
 
 $worktree = $null
@@ -508,17 +537,13 @@ try {
         Invoke-Step -Case "N6" -Macro "M_Main.AutomationValidate"
     }
 
-    # 4. The buttons, clicked by a person.
-    if (-not $SkipButtons) {
-        Open-Workbook
-        $excel.DisplayAlerts = $true
-        $excel.Visible = $true
-        Wait-Button -SheetName "Results" -Label "Run LCR"
-        Wait-Button -SheetName "Results" -Label "Self-test"
-        Wait-Button -SheetName "HQLA" -Label "Validate inputs"
-        Wait-Button -SheetName "Results" -Label "Clear outputs" -StatusText "No results yet: press Run LCR."
-        Invoke-WhenReady { $script:excel.DisplayAlerts = $false }
-    }
+    # 4. The macros assigned to the buttons, in a visible Excel.
+    Open-Workbook
+    $excel.Visible = $true
+    Invoke-Button -SheetName "Results" -Label "Run LCR"
+    Invoke-Button -SheetName "Results" -Label "Self-test"
+    Invoke-Button -SheetName "HQLA" -Label "Validate inputs"
+    Invoke-Button -SheetName "Results" -Label "Clear outputs"
     Add-Record -Fields @("end", "complete")
 }
 catch {

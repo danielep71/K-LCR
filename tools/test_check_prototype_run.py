@@ -128,10 +128,11 @@ def log() -> str:
         text("N5", "Results", "C4", RESET),
         step("N6", "M_Main.AutomationRun", RUN), step("N6", "M_Main.AutomationValidate", "Validation"),
         record("snapshot", "N6"), *results("N6", full, VALID), *check_rows("N6", FINDING),
-        record("button", "Results", "Run LCR", "started", "K-LCR", RUN),
-        record("button", "Results", "Self-test", "started", "K-LCR self-test", "PASS 25/25"),
-        record("button", "HQLA", "Validate inputs", "started", "K-LCR", VALIDATED),
-        record("button", "Results", "Clear outputs", "started", "(no message box)", f"Results C4: {RESET}"),
+        record("button", "Results", "Run LCR", "D3", "RunLCR", "started", "K-LCR", RUN),
+        record("button", "Results", "Self-test", "F3", "RunSelfTest", "started", "K-LCR self-test", "PASS 25/25"),
+        record("button", "HQLA", "Validate inputs", "E3", "ValidateInputs", "started", "K-LCR", VALIDATED),
+        record("button", "Results", "Clear outputs", "E3", "ClearOutputs", "started", "(no message box)",
+               f"Results C4: {RESET}"),
         record("end", "complete"),
     ]
     return "\n".join(lines) + "\n"
@@ -235,8 +236,10 @@ class PrototypeRunTest(unittest.TestCase):
                 self.fails(old, new, finding)
 
     def test_buttons(self) -> None:
-        started = record("button", "Results", "Self-test", "started", "K-LCR self-test", "PASS 25/25")
-        self.fails(started, record("button", "Results", "Self-test", "not seen", "", ""), "button Self-test: not seen")
+        started = record("button", "Results", "Self-test", "F3", "RunSelfTest", "started", "K-LCR self-test", "PASS 25/25")
+        self.fails(started, record("button", "Results", "Self-test", "F3", "RunSelfTest", "hidden", "", ""),
+                   "button Self-test: hidden")
+        self.fails("F3\tRunSelfTest", "F3\tRunLCR", "the buttons recorded are")
         self.fails(started + "\n", "", "the buttons recorded are")
 
     def test_command_line(self) -> None:

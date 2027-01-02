@@ -162,7 +162,8 @@ Use only the categories an entry needs.
 - Tooling: `tools/Run-KLCR-PrototypeRun.ps1` records the prototype's own
   calculation in Excel at `8e6af0c`, the last commit on which it calculates:
   both self-tests, every figure of the demonstration data, six cases with an
-  input error, a stop or a clear, and the text of the four buttons' messages.
+  input error, a stop or a clear, and, for four buttons, the macro assigned to
+  each and the text of its message.
   `tools/check_prototype_run.py` compares the log with `compute()` of
   `tools/lcr_spec.py` at the same commit, which is consistency with the
   prototype's own model, not validation (#255).
