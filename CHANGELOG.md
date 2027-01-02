@@ -208,6 +208,11 @@ Use only the categories an entry needs.
 - Tooling: `check_source.py` reports paths with `/` and in the same order on
   every platform; the tool tests that need Node.js skip locally without it,
   and the input-mode test of `check_issues.py` no longer needs it (#355).
+- Workbook: the command buttons of `HQLA`, `Outflows`, `Inflows` and
+  `Results` no longer cover each other in Excel. They form one group with one
+  anchor, and look like commands: dark blue for the ones that run or validate,
+  light blue for **Clear outputs** and **Self-test**. A tool test fails when a
+  button covers another (#385).
 
 ## [0.2.0] - 2026-12-26
 
