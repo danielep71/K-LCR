@@ -177,6 +177,15 @@ def currency_format(doc: Any, out: Outcome, scratch: Path) -> None:
                any(value.endswith(".123456") or ".123456" in value for value in totals.values()), totals)
 
 
+def headerless_sheet(doc: Any, out: Outcome, scratch: Path) -> None:
+    """A flow sheet whose header row is cleared gives no record, and the validation still ends on Checks."""
+    sheet(doc, "Inflows").getCellRangeByName("C4:I4").clearContents(1 | 4)   # VALUE, STRING
+    summary = call(doc, "M_Main", "AutomationValidate")
+    print("  summary:", summary)
+    out.expect("headerless Inflows: the validation ends", summary.startswith("Validation of the sheets:"), summary)
+    compare(doc, out, "headerless Inflows", reference(doc, scratch, "headerless"))
+
+
 def run_stopped(doc: Any, out: Outcome) -> None:
     """Run LCR validates, then stops: nothing is calculated until #257."""
     summary = call(doc, "M_Main", "AutomationRun")
@@ -216,6 +225,7 @@ def main(argv: list[str] | None = None) -> int:
         injected_errors(doc, out, Path(scratch))
         run_stopped(doc, out)
         currency_format(doc, out, Path(scratch))
+        headerless_sheet(doc, out, Path(scratch))
         folder_route(doc, out)
         doc.close(True)
     print("\n" + out.summary())

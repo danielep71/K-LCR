@@ -662,9 +662,10 @@ Private Function LCR_Excel_Sheets_TableText( _
 '-------------------------------------------------------------------------------
 ' WRITE THE RECORDS
 '-------------------------------------------------------------------------------
-    'Write each row that holds a value in a named column as one record
+    'Write each row that holds a value in a named column as one record; a
+    'sheet with no header name gives no record
         For SheetIndex = 1 To SheetCount
-            If LastRows(SheetIndex) >= LCR_INPUT_FIRST_ROW And ColumnCount > 0 Then
+            If LastRows(SheetIndex) >= LCR_INPUT_FIRST_ROW And LastCols(SheetIndex) >= LCR_INPUT_FIRST_COL Then
                 Set Sheet = LCR_Excel_Sheets_GetSheet(SheetNames(SheetIndex))
                 Values = LCR_Excel_Sheets_Block(Sheet, LCR_INPUT_FIRST_ROW, LastRows(SheetIndex), _
                     LCR_INPUT_FIRST_COL, LastCols(SheetIndex), False)
