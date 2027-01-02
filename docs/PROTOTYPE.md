@@ -145,7 +145,8 @@ Excel 16.0 (build 20625), 64-bit, on Windows 11 with a decimal comma (#255).
   on it, and #257 removes these worksheet formulas.
 - The buttons of `Results` overlap: Excel places **Run LCR**, **Self-test** and
   **Clear outputs** in the same cell, D3. The macro assigned to each, run by
-  name, started; no mouse click was tested.
+  name, started; no mouse click was tested. The template of
+  `release/0.3.0` keeps them apart since #385.
 
 The report of `tools/check_prototype_run.py` therefore ends with
 `prototype-run: FAIL`, 11 findings, all from that text formula.
