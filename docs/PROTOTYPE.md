@@ -199,8 +199,9 @@ the validator, not the commands of `M_Main`, so I then called
 `AutomationValidate`, `AutomationRun` and `AutomationValidateFolder` in the
 same workbook ([record](https://github.com/danielep71/K-LCR/issues/259#issuecomment-8305631529)):
 each gave the outcome and the fingerprint or number of findings of the
-reference. **Clear outputs**, the **Validate folder** dialog and an amount that
-Excel returns as a currency value have not been run in Excel.
+reference. An amount of 1250.123456 in the format `#,##0.00 €`, which Excel
+returns as a currency value, kept every digit. **Clear outputs** and the
+**Validate folder** dialog have not been run in Excel.
 
 ## Differences from the repository's decisions
 
