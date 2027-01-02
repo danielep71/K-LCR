@@ -155,9 +155,10 @@ Use only the categories an entry needs.
   commit's template gives. On 2027-01-02, at commit `bc725d5`, I ran the
   evidence in Excel 16.0 (build 20625) on Windows 11 with a decimal comma: the
   14 records written from the sheets, with their digests, fingerprint and
-  totals, equal the reference, and the run ended with `excel-run: PASS`. That
-  run does not call the workbook's commands: in Excel they are compiled, not
-  yet run (#259).
+  totals, equal the reference, and the run ended with `excel-run: PASS`. The
+  unattended forms of **Validate inputs**, **Run LCR** and **Validate folder**,
+  called in the same workbook, gave the reference's outcomes and fingerprints;
+  **Clear outputs** and the folder dialog have not been run in Excel (#259).
 
 ### Changed
 

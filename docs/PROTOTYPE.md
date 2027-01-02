@@ -195,8 +195,12 @@ On the same day I ran the Excel evidence of
 [INSTALLATION.md](../INSTALLATION.md#host-matrix) at commit `bc725d5`: in
 Excel, with a decimal comma, the template's sheets gave the same files,
 fingerprint and totals as the reference. That run calls the sheet writer and
-the validator, not the commands of `M_Main`: in Excel the commands, and a cell
-with a currency format, are compiled but not yet run.
+the validator, not the commands of `M_Main`, so I then called
+`AutomationValidate`, `AutomationRun` and `AutomationValidateFolder` in the
+same workbook ([record](https://github.com/danielep71/K-LCR/issues/259#issuecomment-8305631529)):
+each gave the outcome and the fingerprint or number of findings of the
+reference. **Clear outputs**, the **Validate folder** dialog and an amount that
+Excel returns as a currency value have not been run in Excel.
 
 ## Differences from the repository's decisions
 
