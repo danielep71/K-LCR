@@ -30,7 +30,11 @@ against the candidate commit, without Excel:
   [code, file, record, column], in the same order;
 - large.log: the same for the large run folder that --write-large writes,
   with the contract's maximum number of flow records, and the time the
-  workbook took to read and to validate it.
+  workbook took to read and to validate it;
+- sheets.log: the same for the run on the workbook's input sheets, written
+  out as files by the workbook; the expected files are written from the
+  commit's template by tools/sheet_route.py, so a number or a date written
+  with the Windows locale changes a digest.
 
 Every file the run wrote must be newer than candidate.txt, and none may hold
 a path. The verdict is PASS, FAIL or NOT_RUN: NOT_RUN when the folder holds
@@ -60,6 +64,7 @@ from pathlib import Path
 from typing import Any
 
 import check_contract
+import sheet_route
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "tools/vba-projects.json"
@@ -82,12 +87,15 @@ UNIT_SUITES = {"api-utf8": "tests/unit/TEST_LCR_API_Utf8.bas",
 UNIT_LOGS = {name: f"unit-{name}.log" for name in UNIT_SUITES}
 CONTRACT_LOG = "contract.log"
 LARGE_LOG = "large.log"
+SHEETS_LOG = "sheets.log"
+TEMPLATE = "src/workbook/LCR_Template.xlsx"
+SHEETS_NAME = "template"
 CONTRACT_DIR = "tests/contract"
 LARGE_SOURCE = "eu-valid"
 LARGE_NAME = "large"
 TIMINGS = ("read_ms", "validate_ms")
 RUN_OUTPUTS = (*LOGS.values(), VERIFICATION, ENVIRONMENT, HOST_STATE, *UNIT_LOGS.values(), CONTRACT_LOG,
-               LARGE_LOG)
+               LARGE_LOG, SHEETS_LOG)
 CANDIDATE_FIELDS = ("commit", "worktree", "manifest")
 ENVIRONMENT_FIELDS = ("host", "version", "build", "os", "office", "runtime", "decimal", "country")
 SUPPORTED = {"host": "Microsoft Excel", "office": "64-bit", "runtime": "VBA7"}
@@ -161,6 +169,7 @@ class Evidence:
     units: dict[str, str] = field(default_factory=dict)
     contract: list[str] = field(default_factory=list)
     large: str = ""
+    sheets: str = ""
     ran: bool = False
 
 
@@ -636,7 +645,7 @@ def contract_tree(root: Path, commit: str, target: Path) -> None:
     commit under target, so that check_contract.py validates the commit's
     fixtures with the commit's contract."""
     listed = git(root, "ls-tree", "-r", "--name-only", commit, "--", CONTRACT_DIR).decode().split("\n")
-    paths = [str(check_contract.CONTRACT.as_posix()), str(check_contract.CATEGORIES.as_posix()),
+    paths = [str(check_contract.CONTRACT.as_posix()), str(check_contract.CATEGORIES.as_posix()), TEMPLATE,
              *[path for path in listed if path]]
     for path, data in zip(paths, show(root, commit, paths), strict=True):
         destination = target / path
@@ -755,6 +764,25 @@ def check_large_log(tree: Path, folder: Path, records: int | None, evidence: Evi
     evidence.findings += problems
 
 
+def check_sheets_log(tree: Path, folder: Path, evidence: Evidence) -> None:
+    """The workbook wrote its input sheets out as the files that the commit's
+    template gives, and validated them as the reference validator does."""
+    path = folder / SHEETS_LOG
+    if not path.is_file():
+        evidence.findings.append(f"{SHEETS_LOG}: missing")
+        return
+    with tempfile.TemporaryDirectory(prefix="klcr-sheets-") as scratch:
+        target = Path(scratch) / SHEETS_NAME
+        files = sheet_route.write_sheet_files(tree / TEMPLATE, target)
+        expected = report_records(check_contract.validate_run(tree, target), SHEETS_NAME, "SHEETS")
+    records = sum(max(len(data.decode("utf-8").splitlines()) - 1, 0) for key, data in files.items() if key != "run")
+    expected[0] += f"; records={records}"
+    problems: list[str] = []
+    compare_lines(SHEETS_LOG, log_lines(path), expected, problems)
+    evidence.sheets = "FAIL" if problems else f"{records} records written from the sheets, as the reference"
+    evidence.findings += problems
+
+
 def check_inputs(root: Path, commit: str, folder: Path, sources: dict[str, bytes], records: int | None,
                  evidence: Evidence) -> None:
     check_units(sources, folder, evidence)
@@ -763,6 +791,7 @@ def check_inputs(root: Path, commit: str, folder: Path, sources: dict[str, bytes
         contract_tree(root, commit, tree)
         check_contract_log(tree, folder, evidence)
         check_large_log(tree, folder, records, evidence)
+        check_sheets_log(tree, folder, evidence)
 
 
 def check_host(folder: Path, evidence: Evidence) -> None:
@@ -867,6 +896,7 @@ def report(commit: str, evidence: Evidence) -> str:
     lines.append("Contract folders (workbook findings, expected.json findings):")
     lines += [f"  {line}" for line in evidence.contract]
     lines.append(f"Large run: {evidence.large or 'not checked'}")
+    lines.append(f"Input sheets: {evidence.sheets or 'not checked'}")
     if evidence.host.get("memory"):
         lines.append(f"Excel peak working set: {evidence.host['memory']}")
     lines.append("Fingerprints (Git blob ids at the commit):")

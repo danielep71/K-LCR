@@ -23,7 +23,7 @@ Option Private Module
 '   Nothing at module level
 '
 ' BEHAVIOR
-'   TEST_LCR_API_Utf8_RunSuite runs four cases between BeginRun and EndRun
+'   TEST_LCR_API_Utf8_RunSuite runs five cases between BeginRun and EndRun
 '   of TEST_LCR_Harness:
 '     - valid-text: ASCII, a byte-order mark, two-, three- and four-byte
 '       sequences, U+10FFFF and a CRLF
@@ -33,8 +33,11 @@ Option Private Module
 '       surrogate, a value above U+10FFFF, a cut-off sequence, a lone
 '       continuation byte and an invalid byte after a byte-order mark
 '     - nul-character: a NUL, and a NUL followed by an invalid byte
-'   Each assertion compares one outcome text: "text=" and the decoded
-'   text, or "problem=" and the reason
+'     - encode-text: the empty text, one to four bytes per code point,
+'       U+10FFFF, a round trip and a lone surrogate
+'   Each decoding assertion compares one outcome text: "text=" and the
+'   decoded text, or "problem=" and the reason; each encoding assertion
+'   compares the bytes written in hexadecimal
 '
 ' ERROR POLICY
 '   An assertion failure is recorded and the run continues; an error that
@@ -45,13 +48,15 @@ Option Private Module
 '
 ' NOTES
 '   The expected outcomes are those of decode() in tools/check_contract.py
-'   for the same bytes, which uses Python's strict UTF-8 decoder. Run from
+'   for the same bytes, which uses Python's strict UTF-8 decoder; the
+'   expected encodings are those of str.encode("utf-8"), and for a lone
+'   surrogate of str.encode("utf-8", "surrogatepass"). Run from
 '   the Immediate window:
 '
 '       TEST_LCR_API_Utf8.TEST_LCR_API_Utf8_RunSuite
 '
 ' UPDATED
-'   2026-12-30
+'   2027-01-02
 '-------------------------------------------------------------------------------
 
 '-------------------------------------------------------------------------------
@@ -60,8 +65,8 @@ Option Private Module
     'The suite's identity and the counts of a complete run; a case or an
     'assertion added or removed changes them in the same commit
     Private Const SUITE_NAME            As String = "api-utf8"     'Suite identifier in the log
-    Private Const EXPECTED_CASES        As Long = 4                'Cases of a complete run
-    Private Const EXPECTED_ASSERTIONS   As Long = 19               'Assertions of a complete run
+    Private Const EXPECTED_CASES        As Long = 5                'Cases of a complete run
+    Private Const EXPECTED_ASSERTIONS   As Long = 24               'Assertions of a complete run
 
     'The prefix of an invalid-byte problem, followed by the offset
     Private Const INVALID_AT            As String = "problem=not valid UTF-8 at byte "  'Expected text
@@ -136,6 +141,7 @@ Public Sub TEST_LCR_API_Utf8_RunSuite()
         TEST_LCR_API_Utf8_CaseEmptyInput
         TEST_LCR_API_Utf8_CaseInvalidSequences
         TEST_LCR_API_Utf8_CaseNulCharacter
+        TEST_LCR_API_Utf8_CaseEncodeText
 
 '-------------------------------------------------------------------------------
 ' EXIT PROCEDURE
@@ -453,6 +459,91 @@ CaseFailed:
 
 End Sub
 
+Private Sub TEST_LCR_API_Utf8_CaseEncodeText()
+
+'
+'-------------------------------------------------------------------------------
+'                                  ENCODE TEXT
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   The encoder writes the UTF-8 of each code point length, and a lone
+'   surrogate in a form the decoder rejects. 5 assertions
+'
+' WHY THIS EXISTS
+'   The sheet route encodes every cell it writes out; each code point
+'   length has its own path, and a text the decoder would not give back
+'   must not pass unnoticed
+'
+' INPUTS
+'   None
+'
+' RETURNS
+'   Nothing
+'
+' BEHAVIOR
+'   Encodes each text and compares its bytes, then decodes one encoding
+'   back to its text
+'
+' ERROR POLICY
+'   An error that ends the case is recorded by RecordCaseError
+'
+' DEPENDENCIES
+'   TEST_LCR_API_Utf8_Encoded, TEST_LCR_API_Utf8_Outcome
+'
+' NOTES
+'   The bytes of a lone surrogate, ED A0 80, are rejected by the decoder:
+'   the case invalid-sequences covers that surrogate form
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME As String = "TEST_LCR_API_Utf8.TEST_LCR_API_Utf8_CaseEncodeText"
+
+    Dim Mixed       As String   'One code point of each length
+
+'-------------------------------------------------------------------------------
+' INITIALIZE
+'-------------------------------------------------------------------------------
+    'Record an error that ends the case
+        On Error GoTo CaseFailed
+        TEST_LCR_Harness.BeginCase "encode-text"
+
+'-------------------------------------------------------------------------------
+' RUN CASE
+'-------------------------------------------------------------------------------
+    'Build a text with one code point of each length
+        Mixed = "a" & ChrW$(&HE9&) & ChrW$(&H20AC&) & ChrW$(&HD83D&) & ChrW$(&HDE00&)
+    'The empty text, each length, the highest code point and a round trip
+        TEST_LCR_Harness.AssertEqualText "empty", vbNullString, TEST_LCR_API_Utf8_Encoded(vbNullString)
+        TEST_LCR_Harness.AssertEqualText "one-to-four-bytes", "61 c3 a9 e2 82 ac f0 9f 98 80", _
+            TEST_LCR_API_Utf8_Encoded(Mixed)
+        TEST_LCR_Harness.AssertEqualText "highest-code-point", "f4 8f bf bf", _
+            TEST_LCR_API_Utf8_Encoded(ChrW$(&HDBFF&) & ChrW$(&HDFFF&))
+        TEST_LCR_Harness.AssertEqualText "round-trip", "text=" & Mixed, _
+            TEST_LCR_API_Utf8_Outcome(TEST_LCR_API_Utf8_Encoded(Mixed))
+    'A lone surrogate gets its three-byte form, which does not decode
+        TEST_LCR_Harness.AssertEqualText "lone-surrogate", "ed a0 80 61", _
+            TEST_LCR_API_Utf8_Encoded(ChrW$(&HD800&) & "a")
+
+'-------------------------------------------------------------------------------
+' EXIT PROCEDURE
+'-------------------------------------------------------------------------------
+    'Leave before the error handler
+        Exit Sub
+
+'-------------------------------------------------------------------------------
+' ERROR HANDLER
+'-------------------------------------------------------------------------------
+CaseFailed:
+    'Record the error and let the next case run
+        TEST_LCR_Harness.RecordCaseError  'It reads Err first; style-ignore: ErrorCapture
+
+End Sub
+
 '
 '-------------------------------------------------------------------------------
 '
@@ -500,5 +591,44 @@ Private Function TEST_LCR_API_Utf8_Outcome( _
         Else
             TEST_LCR_API_Utf8_Outcome = "problem=" & Problem
         End If
+
+End Function
+
+Private Function TEST_LCR_API_Utf8_Encoded( _
+    ByVal Text As String) As String
+'
+'-------------------------------------------------------------------------------
+'                    ENCODE TEXT AND WRITE IT IN HEXADECIMAL
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Encodes Text and returns its bytes as two lower-case digits each,
+'   separated by single spaces; vbNullString for no byte
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Dim Bytes()     As Byte     'The encoding
+    Dim ByteCount   As Long     'Its length
+    Dim ByteIndex   As Long     'Byte being written
+    Dim Hex2        As String   'That byte in hexadecimal
+    Dim Result      As String   'The bytes written so far
+
+'-------------------------------------------------------------------------------
+' ENCODE
+'-------------------------------------------------------------------------------
+    'Write each byte as two lower-case digits
+        ByteCount = LCR_API_Utf8_EncodeText(Text, Bytes)
+        For ByteIndex = 0 To ByteCount - 1
+            Hex2 = LCase$(Right$("0" & Hex$(Bytes(ByteIndex)), 2))
+            If ByteIndex > 0 Then
+                Result = Result & " "
+            End If
+            Result = Result & Hex2
+        Next ByteIndex
+        TEST_LCR_API_Utf8_Encoded = Result
 
 End Function

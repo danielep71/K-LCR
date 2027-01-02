@@ -13,6 +13,15 @@
 > its VBA. A run in LibreOffice is a smoke test on a second host, not evidence
 > for Excel. It is not for reporting or production use.
 
+> [!NOTE]
+> **Since #259 the calculation is stopped.** The input sheets now hold the
+> columns of the [input contract](methodology/DATA_CONTRACT.md) and the
+> workbook validates a run from its sheets or from a folder, with the findings,
+> totals and fingerprint of the reference validator. **Run LCR** validates and
+> then stops: the calculation comes back on the validated input with #257.
+> The sections *What it does* and *Calculation as implemented* describe the
+> prototype's calculation as it was; its code stays in `src/core/` until #257.
+
 I brought it in for *v0.2.0 - Prototype setup*, whose purpose is a working
 prototype to refine afterwards (#179). It is tracked as I wrote it, with the
 corrections listed under *What changed on the way in*.
@@ -37,14 +46,22 @@ the trail of every line.
 
 | Sheet | Role |
 | --- | --- |
-| `Home` | What the workbook does, how to run it, links to every sheet |
-| `Params` | Reporting date and currency, caps, the category catalogue (haircuts, outflow and inflow rates with their article), FX rates |
-| `HQLA` | Holdings at market value, with the unwind adjustment of secured transactions maturing within 30 days |
-| `Outflows`, `Inflows` | One row per line, category chosen from a list |
-| `Results` | Per scope: buffer composition, excess liquid assets, outflows, inflows by cap class, net outflow, LCR, surplus, status, and a worksheet-formula check |
-| `LineCalc` | Every input line with factor, weighted amount and status |
-| `Checks` | Errors, warnings and information with stable codes (`LCR-P…`, `LCR-L…`, `LCR-S…`, and `LCR-R…` for the run summary) |
-| `README` | Conventions, methodology, scope and limitations |
+| `Home` | What the workbook does, how to validate a run, links to every sheet |
+| `Run` | The nine fields of `run.csv`, one per row (name in column C, value in E from row 6), then the EU and Basel categories of `categories.json` with a named range per profile and kind (`Cat_EU_Assets`, …) that the category lists of the input sheets use |
+| `HQLA` | The columns of `assets.csv`, one row per holding |
+| `Outflows`, `Inflows` | The columns of `flows.csv` but `direction`, which the sheet gives: one row per item |
+| `Results` | The prototype's layout per scope; empty until #257 |
+| `LineCalc` | The prototype's layout per line; empty until #257 |
+| `Checks` | The outcome and fingerprint of the last validation, the SHA-256 of each file, every finding of the input contract with its sheet and row (or file and line for a folder), and the reconciliation totals |
+| `README` | Conventions, the methodology of the prototype's calculation, scope and limitations |
+
+Until #259 the sheets held the prototype's own layout: `Params` with the
+reporting date and currency, caps, a catalogue of 61 categories and FX rates,
+and input sheets with the prototype's codes, currencies and an unwind column
+(PD-05). The template is now written from
+[data-contract.json](methodology/data-contract.json),
+[categories.json](methodology/categories.json) and the synthetic run
+`tests/contract/eu-valid`, whose records it holds.
 
 ## Calculation as implemented
 
@@ -68,15 +85,17 @@ A line with an error is excluded and listed on `Checks`; with
 
 | Path | Holds |
 | --- | --- |
-| `src/core/` | `CORE_Config` (constants, error numbers, diagnostic codes) and `CORE_Engine` (pure functions of the aggregation) |
+| `src/core/` | `CORE_Config` (the constants `CORE_Engine` and `TEST_Engine` still use) and `CORE_Engine` (pure functions of the aggregation, unused by the commands since #259) |
 | `src/modules/` | `LCR_Formulas`, the worksheet functions |
-| `src/workbook/` | `M_Main` (the macros), the document modules `ThisWorkbook` and `sh<Sheet>`, and `LCR_Template.xlsx`, the macro-free template |
+| `src/host/excel/` | `LCR_Excel_Layout` (sheet names, rows and columns), `LCR_Excel_Sheets` (the input sheets written out as the three files) and `LCR_Excel_Files` (a run folder read from disk) |
+| `src/workbook/` | `M_Main` (the commands), the document modules `ThisWorkbook` and `sh<Sheet>`, and `LCR_Template.xlsx`, the macro-free template |
 | `tests/modules/` | `TEST_Engine`, the self-test that the `Results` sheet runs; only the development workbook holds it |
-| `tools/lcr_spec.py` | The Python model: parameters, catalogue, demonstration inputs and `compute()`; `tools/test_lcr_spec.py` pins its figures |
+| `tools/lcr_spec.py` | The Python model of the prototype's calculation: parameters, catalogue, demonstration inputs and `compute()`; `tools/test_lcr_spec.py` pins its figures |
+| `tools/sheet_route.py` | The input sheets of a workbook written out as `run.csv`, `assets.csv` and `flows.csv`, as `LCR_Excel_Sheets` writes them: the second implementation that `run_lo_test.py` and `check_excel_run.py` compare the VBA with |
 | `tools/check_source.py` | Extra checks of the VBA source (names, `Option Explicit`, `Option Private Module`, ASCII, 120 columns); run it on its own, and the `tool-tests` gate runs it on the repository (`tools/test_check_source.py`) |
-| `tools/build_template.py` | Writes `LCR_Template.xlsx` from `lcr_spec.py` with `openpyxl` (through `tools/plain_openpyxl.py`, which selects its standard-library XML writer); `tools/test_build_template.py` rebuilds it and compares every part with the tracked file |
+| `tools/build_template.py` | Writes `LCR_Template.xlsx` from the input contract, the categories and `tests/contract/eu-valid` with `openpyxl` (through `tools/plain_openpyxl.py`, which selects its standard-library XML writer); `tools/test_build_template.py` rebuilds it and compares every part with the tracked file |
 | `tools/build_xlsm.py` | Builds the macro-enabled workbook in LibreOffice from the template and the components that `tools/vba-projects.json` lists for the development workbook (or, with `--mode production`, the production one), into the ignored `test-results/` |
-| `tools/run_lo_test.py` | Runs the workbook's VBA in LibreOffice and compares `Results` with `compute()` |
+| `tools/run_lo_test.py` | Runs the workbook's commands in LibreOffice and compares `Checks` with `tools/check_contract.py` |
 | `tools/vba-projects.json`, `tools/Sync-KLCR-VBA.ps1` | The components of the production and development workbooks, and the script that imports them into a workbook in Windows Excel (#14) |
 | `tools/preview.py` | Renders each sheet of a workbook to PNG for a visual check; needs LibreOffice and `pdftoppm` |
 
@@ -100,11 +119,12 @@ The macro-enabled workbook is not tracked. To build one:
    ([INSTALLATION.md](../INSTALLATION.md#synchronizing-vba)).
 3. The document modules (`ThisWorkbook`, `sh<Sheet>`) hold only
    `Option Explicit`: nothing needs to be copied into them.
-4. Save as `.xlsm`. Review `Params`, enter lines on `HQLA`, `Outflows` and
-   `Inflows`, press **Run LCR**, then read `Results` and `Checks`.
-   **Self-test** on `Results` runs `TEST_Engine` and the formula check. It
-   works only in a development workbook: a production workbook does not
-   hold `TEST_Engine`, so the button finds no macro there.
+4. Save as `.xlsm`. Fill `Run`, enter the rows on `HQLA`, `Outflows` and
+   `Inflows`, press **Validate inputs**, then read `Checks`. **Validate
+   folder** validates a folder of CSV files instead; **Run LCR** validates
+   the sheets and stops until #257. **Self-test** on `Results` runs
+   `TEST_Engine`. It works only in a development workbook: a production
+   workbook does not hold `TEST_Engine`, so the button finds no macro there.
 
 None of these steps has been run as part of this repository's checks. On
 2026-12-11 the development workbook was built and its VBA compiled in Excel
@@ -121,7 +141,7 @@ or runs in Excel.
 ```sh
 python tools/build_template.py     # src/workbook/LCR_Template.xlsx
 python3 tools/build_xlsm.py        # test-results/K-LCR.xlsm, with LibreOffice's Python
-python3 tools/run_lo_test.py       # runs the VBA in LibreOffice and compares with compute()
+python3 tools/run_lo_test.py       # runs the commands in LibreOffice and compares with check_contract.py
 ```
 
 `build_template.py` writes the same bytes on every run: openpyxl's
@@ -146,6 +166,26 @@ cover:
 
 The script now prints the number of expectations with its verdict. This is a
 record of those runs, not a check that the repository repeats.
+
+For #259 I rewrote `run_lo_test.py` for the input sheets. On 2027-01-02 it
+passed all 58 expectations with LibreOffice 24.2.7.2 on Linux, with the
+development workbook of that branch:
+
+- 18 cell values written as `tools/sheet_route.py` writes them, numbers with a
+  point and no exponent whatever the locale (1/3 is left out: LibreOffice's
+  `Str$` gives 14 significant digits of it where Excel's gives 15);
+- the engine self-test (22 of 22 checks);
+- **Validate inputs** on the template: accepted, with the fingerprint, file
+  digests and reconciliation totals that `check_contract.py` gives for the same
+  sheets;
+- four injected errors, on `Run`, `HQLA` and `Outflows`: the reference's
+  findings, each placed on its sheet, row and column;
+- **Run LCR**: it validates, stops and leaves `Results` and `LineCalc` empty;
+- **Validate folder** on `eu-valid`, `invalid-fields` and `missing-file`: the
+  findings of the reference, placed by file and physical line.
+
+LibreOffice runs `Range.End` through the document's window, which a hidden
+document does not have, so the workbook bounds the rows with `UsedRange`.
 
 ## Differences from the repository's decisions
 
@@ -192,6 +232,13 @@ The dispositions are:
 | PD-13 | `8bc6c96` | Adjusted amounts floored at zero with a warning (`M_Main.bas:1015-1024`; `lcr_spec.py:223`); a formula-check tolerance of 0.01 (`CORE_Config.bas:205`; `M_Main.bas:1102-1104`) | No source or decision recorded | Decide; the floor decided on 2026-12-29: a negative adjusted amount is an error ([DECISIONS.md](DECISIONS.md#-decisions-of-v030---architecture-and-regulatory-alignment)) | #272 for the floor; #262 for the tolerance |
 | PD-14 | `8bc6c96` | `Results` has one row per currency and `TOTAL`, with held and adjusted amounts, the ratio, the surplus and a status text (`M_Main.bas:978-1121`, columns at `1056-1083`); no result status, no `illustrative` flag, no lineage and no per-category components | The result of `PARAMETERS_AND_RESULTS.md:66-80`: `status`, `illustrative`, `lineage`, `figures`, `components` and `diagnostics` | Conform | #260; #263 for the status |
 | PD-15 | `8bc6c96` | The entry points `RunLCR`, `ValidateInputs`, `AutomationRun` and `AutomationValidate` (`M_Main.bas:106, 120, 158, 176`) take no profile and no parameter-set version | No generic entry point without profile and version (`VBA_HOUSE_STYLE.md:32`); the public VBA API of B004 | Conform | #257; #261 for the version |
+
+Carried out since the audit, without changing the register above, which stays
+a record of `8bc6c96`: #259 removed the FX table from the workbook and keeps
+`original_currency` as data (PD-01, the per-currency scopes go with the
+calculation in #257), made the input sheets the three files of the input
+contract (PD-05) and reports the input codes of `data-contract.json` on
+`Checks` (PD-12, input codes).
 
 PD-14 and PD-15 are new; I found them during the audit. The rest were listed
 in #254 and I confirmed each of them at `8bc6c96`. The formulas of Annex I

@@ -33,23 +33,30 @@ Option Private Module
 '       contract folder, in code-point order of their names
 '     - TEST_LCR_Host_Contract_LargeReport: the record of one large run
 '       folder, with the time taken to read and to validate it
-'   Each folder is read with LCR_Excel_Files_ReadRunFiles and validated
-'   with LCR_API_InputContract_ValidateInput, as the workbook does
+'     - TEST_LCR_Host_Contract_SheetsReport: the records of the run on the
+'       workbook's own input sheets
+'   Each folder is read with LCR_Excel_Files_ReadRunFiles, the sheets are
+'   written out with LCR_Excel_Sheets_SheetsToRunFiles, and the files are
+'   validated with LCR_API_InputContract_ValidateInput, as the workbook
+'   does
 '
 ' ERROR POLICY
 '   An error while reading or validating a folder propagates: the caller
 '   records it, and the missing records fail the evidence check
 '
 ' DEPENDENCIES
-'   LCR_Excel_Files, LCR_API_InputContract
+'   LCR_Excel_Files, LCR_Excel_Sheets, LCR_API_InputContract
 '
 ' NOTES
 '   A record names a folder, never its path, so that the evidence holds
 '   no machine detail. Times are whole milliseconds, so that no locale
-'   decimal separator enters the log
+'   decimal separator enters the log. The sheets report shows that the
+'   numbers and dates of the sheets are written without the Windows
+'   locale: tools/check_excel_run.py predicts the files from the template
+'   with tools/sheet_route.py
 '
 ' UPDATED
-'   2026-12-30
+'   2027-01-02
 '-------------------------------------------------------------------------------
 
 '-------------------------------------------------------------------------------
@@ -194,6 +201,73 @@ Public Function TEST_LCR_Host_Contract_LargeReport( _
 
 End Function
 
+Public Function TEST_LCR_Host_Contract_SheetsReport() As String
+
+'
+'-------------------------------------------------------------------------------
+'                      REPORT THE RUN ON THE INPUT SHEETS
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Returns the records of the run on the workbook's Run, HQLA, Outflows
+'   and Inflows sheets, written out as the three files and validated
+'
+' WHY THIS EXISTS
+'   Validate inputs writes the sheets out as files; only a run in Excel,
+'   under the user's locale, shows that the numbers and dates of the cells
+'   become the same bytes as the reference writes
+'
+' INPUTS
+'   None
+'
+' RETURNS
+'   The SHEETS record, with the number of records written, then the
+'   FINDING and TOTAL records, each line ending with vbLf
+'
+' BEHAVIOR
+'   Writes the files with LCR_Excel_Sheets_SheetsToRunFiles and reports
+'   them with TEST_LCR_Host_Contract_RunRecords under the name "template"
+'
+' ERROR POLICY
+'   Errors propagate, a missing input sheet included
+'
+' DEPENDENCIES
+'   LCR_Excel_Sheets_SheetsToRunFiles, TEST_LCR_Host_Contract_RunRecords
+'
+' NOTES
+'   The evidence workbook is built from the template, so its sheets hold
+'   the synthetic run tests/contract/eu-valid as the template holds it
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "TEST_LCR_Host_Contract.TEST_LCR_Host_Contract_SheetsReport"
+
+    Dim RunData()               As Byte         'Bytes of run.csv
+    Dim AssetsData()            As Byte         'Bytes of assets.csv
+    Dim FlowsData()             As Byte         'Bytes of flows.csv
+    Dim RunFields()             As String       'Fields of the Run sheet
+    Dim RunRows()               As Long         'Their rows
+    Dim AssetSheets()           As String       'Sheet of each asset record
+    Dim AssetRows()             As Long         'Its row
+    Dim FlowSheets()            As String       'Sheet of each flow record
+    Dim FlowRows()              As Long         'Its row
+    Dim RecordCount             As Long         'Records of assets.csv and flows.csv
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Write the sheets out, then report the files
+        RecordCount = LCR_Excel_Sheets_SheetsToRunFiles(RunData, AssetsData, FlowsData, RunFields, RunRows, _
+            AssetSheets, AssetRows, FlowSheets, FlowRows)
+        TEST_LCR_Host_Contract_SheetsReport = TEST_LCR_Host_Contract_RunRecords("template", "SHEETS", _
+            FIELD_SEPARATOR & "records=" & CStr(RecordCount), True, RunData, True, AssetsData, True, FlowsData)
+
+End Function
+
 '
 '-------------------------------------------------------------------------------
 '
@@ -212,7 +286,7 @@ Private Function TEST_LCR_Host_Contract_FolderRecords( _
 '                          REPORT ONE VALIDATED FOLDER
 '-------------------------------------------------------------------------------
 ' PURPOSE
-'   Reads and validates one run folder and returns its records
+'   Reads one run folder and returns the records of its validation
 '
 ' WHY THIS EXISTS
 '   The contract cases and the large run are reported in the same form, so
@@ -233,30 +307,24 @@ Private Function TEST_LCR_Host_Contract_FolderRecords( _
 '     vbNullString for none
 '
 ' RETURNS
-'   "<RecordKey>=<CaseName>; status=pass|fail; findings=<n>;
-'   fingerprint=<hex>; run=<hex>; assets=<hex>; flows=<hex>", a missing
-'   file's digest written as "missing", then one FINDING record per
-'   finding with code, file, record and column, then one TOTAL record per
-'   reconciliation row with file, item, group and value
+'   The records of TEST_LCR_Host_Contract_RunRecords
 '
 ' BEHAVIOR
-'   Times LCR_Excel_Files_ReadRunFiles and
-'   LCR_API_InputContract_ValidateInput separately with Timer
+'   Times LCR_Excel_Files_ReadRunFiles with Timer, then validates and
+'   reports the files
 '
 ' ERROR POLICY
 '   Errors propagate
 '
 ' DEPENDENCIES
-'   LCR_Excel_Files_ReadRunFiles, LCR_API_InputContract_ValidateInput,
-'   TEST_LCR_Host_Contract_Elapsed, TEST_LCR_Host_Contract_Digest
+'   LCR_Excel_Files_ReadRunFiles, TEST_LCR_Host_Contract_RunRecords,
+'   TEST_LCR_Host_Contract_Elapsed
 '
 ' NOTES
-'   The messages are not written: tools/check_excel_run.py compares the
-'   finding identity [code, file, record, column] that expected.json
-'   fixes, and a message may quote client data
+'   None
 '
 ' Author: Daniele Penza
-' Updated: 2026-12-30
+' Updated: 2027-01-02
 '-------------------------------------------------------------------------------
 
 '-------------------------------------------------------------------------------
@@ -270,6 +338,109 @@ Private Function TEST_LCR_Host_Contract_FolderRecords( _
     Dim AssetsData()            As Byte         'Its bytes
     Dim FlowsPresent            As Boolean      'flows.csv is in the folder
     Dim FlowsData()             As Byte         'Its bytes
+    Dim Started                 As Single       'Timer at the start of the read
+    Dim Extra                   As String       'read_ms for a timed report
+
+'-------------------------------------------------------------------------------
+' RETURN VALUE
+'-------------------------------------------------------------------------------
+    'Read the files, timed
+        Started = Timer
+        LCR_Excel_Files_ReadRunFiles Folder, RunPresent, RunData, AssetsPresent, AssetsData, _
+            FlowsPresent, FlowsData
+        If Timing = "timed" Then
+            Extra = FIELD_SEPARATOR & "read_ms=" & CStr(TEST_LCR_Host_Contract_Elapsed(Started))
+        End If
+    'Validate and report them
+        TEST_LCR_Host_Contract_FolderRecords = TEST_LCR_Host_Contract_RunRecords(CaseName, RecordKey, Extra, _
+            RunPresent, RunData, AssetsPresent, AssetsData, FlowsPresent, FlowsData)
+
+End Function
+
+Private Function TEST_LCR_Host_Contract_RunRecords( _
+    ByVal CaseName As String, _
+    ByVal RecordKey As String, _
+    ByVal Extra As String, _
+    ByVal RunPresent As Boolean, _
+    ByRef RunData() As Byte, _
+    ByVal AssetsPresent As Boolean, _
+    ByRef AssetsData() As Byte, _
+    ByVal FlowsPresent As Boolean, _
+    ByRef FlowsData() As Byte) As String
+'
+'-------------------------------------------------------------------------------
+'                        VALIDATE ONE RUN AND REPORT IT
+'-------------------------------------------------------------------------------
+' PURPOSE
+'   Validates the three files of one run and returns their records
+'
+' WHY THIS EXISTS
+'   A run read from a folder and a run written from the sheets are
+'   reported in the same form, so that one check compares both with the
+'   reference validator
+'
+' INPUTS
+'   CaseName
+'     The name written in the records instead of the path
+'
+'   RecordKey
+'     The key of the first record: CONTRACT, LARGE or SHEETS
+'
+'   Extra
+'     Fields added to the first record before validate_ms, such as
+'     "; read_ms=<n>"; vbNullString for none. A non-empty Extra adds
+'     validate_ms when it holds read_ms
+'
+'   RunPresent
+'     run.csv exists
+'
+'   RunData
+'     Its bytes; erased before the records are built
+'
+'   AssetsPresent
+'     assets.csv exists
+'
+'   AssetsData
+'     Its bytes; erased before the records are built
+'
+'   FlowsPresent
+'     flows.csv exists
+'
+'   FlowsData
+'     Its bytes; erased before the records are built
+'
+' RETURNS
+'   "<RecordKey>=<CaseName>; status=pass|fail; findings=<n>;
+'   fingerprint=<hex>; run=<hex>; assets=<hex>; flows=<hex>" and Extra, a
+'   missing file's digest written as "missing", then one FINDING record
+'   per finding with code, file, record and column, then one TOTAL record
+'   per reconciliation row with file, item, group and value
+'
+' BEHAVIOR
+'   Times LCR_API_InputContract_ValidateInput with Timer, releases the
+'   bytes, then builds the records
+'
+' ERROR POLICY
+'   Errors propagate
+'
+' DEPENDENCIES
+'   LCR_API_InputContract_ValidateInput, TEST_LCR_Host_Contract_Elapsed,
+'   TEST_LCR_Host_Contract_Digest
+'
+' NOTES
+'   The messages are not written: tools/check_excel_run.py compares the
+'   finding identity [code, file, record, column] that expected.json
+'   fixes, and a message may quote client data
+'
+' Author: Daniele Penza
+' Updated: 2027-01-02
+'-------------------------------------------------------------------------------
+
+'-------------------------------------------------------------------------------
+' DECLARE
+'-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "TEST_LCR_Host_Contract.TEST_LCR_Host_Contract_RunRecords"
+
     Dim FileSha256()            As String       'Digest of each file, from index 1
     Dim Fingerprint             As String       'Run fingerprint
     Dim FindingCount            As Long         'Findings of the run
@@ -285,22 +456,16 @@ Private Function TEST_LCR_Host_Contract_FolderRecords( _
     Dim ReconGroups()           As String       'Group of each row
     Dim ReconValues()           As String       'Value of each row
     Dim Passed                  As Boolean      'The run has no finding
-    Dim Started                 As Single       'Timer at the start of a step
-    Dim ReadMs                  As Long         'Milliseconds to read the files
-    Dim ValidateMs              As Long         'Milliseconds to validate them
+    Dim Started                 As Single       'Timer at the start of the validation
+    Dim ValidateMs              As Long         'Milliseconds to validate
     Dim Pieces()                As String       'The records
     Dim RowIndex                As Long         'Finding or reconciliation row
     Dim Header                  As String       'The first record
 
 '-------------------------------------------------------------------------------
-' READ AND VALIDATE
+' VALIDATE
 '-------------------------------------------------------------------------------
-    'Read the files, timed
-        Started = Timer
-        LCR_Excel_Files_ReadRunFiles Folder, RunPresent, RunData, AssetsPresent, AssetsData, _
-            FlowsPresent, FlowsData
-        ReadMs = TEST_LCR_Host_Contract_Elapsed(Started)
-    'Validate them, timed
+    'Validate the files, timed
         Started = Timer
         Passed = LCR_API_InputContract_ValidateInput(RunPresent, RunData, AssetsPresent, AssetsData, _
             FlowsPresent, FlowsData, FileSha256, Fingerprint, FindingCount, Codes, Files, Lines, Records, _
@@ -319,10 +484,9 @@ Private Function TEST_LCR_Host_Contract_FolderRecords( _
             FIELD_SEPARATOR & "findings=" & CStr(FindingCount) & FIELD_SEPARATOR & "fingerprint=" & _
             Fingerprint & FIELD_SEPARATOR & "run=" & TEST_LCR_Host_Contract_Digest(FileSha256(1)) & _
             FIELD_SEPARATOR & "assets=" & TEST_LCR_Host_Contract_Digest(FileSha256(2)) & _
-            FIELD_SEPARATOR & "flows=" & TEST_LCR_Host_Contract_Digest(FileSha256(3))
-        If Timing = "timed" Then
-            Header = Header & FIELD_SEPARATOR & "read_ms=" & CStr(ReadMs) & FIELD_SEPARATOR & _
-                "validate_ms=" & CStr(ValidateMs)
+            FIELD_SEPARATOR & "flows=" & TEST_LCR_Host_Contract_Digest(FileSha256(3)) & Extra
+        If InStr(1, Extra, "read_ms=", vbBinaryCompare) > 0 Then
+            Header = Header & FIELD_SEPARATOR & "validate_ms=" & CStr(ValidateMs)
         End If
         ReDim Pieces(0 To FindingCount + ReconCount)
         Pieces(0) = Header & vbLf
@@ -338,7 +502,7 @@ Private Function TEST_LCR_Host_Contract_FolderRecords( _
                 ReconFiles(RowIndex) & FIELD_SEPARATOR & "item=" & ReconItems(RowIndex) & FIELD_SEPARATOR & _
                 "group=" & ReconGroups(RowIndex) & FIELD_SEPARATOR & "value=" & ReconValues(RowIndex) & vbLf
         Next RowIndex
-        TEST_LCR_Host_Contract_FolderRecords = Join(Pieces, vbNullString)
+        TEST_LCR_Host_Contract_RunRecords = Join(Pieces, vbNullString)
 
 End Function
 

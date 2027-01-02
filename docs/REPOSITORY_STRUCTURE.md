@@ -129,7 +129,7 @@ are not claims that those components exist today.
 | src/core/ | Host-independent VBA calculations and profile rules | Present: the prototype's `CORE_Config` and `CORE_Engine` (#179) |
 | src/modules/, src/workbook/ | The prototype's worksheet functions, macros, document modules and macro-free template | Present: prototype (#179), kept in its own layout until refactored |
 | src/api/ | Public VBA entry points, validation orchestration and contracts | Present from #259: `LCR_API_Sha256`, `LCR_API_Utf8`, the generated `LCR_API_Contract`, `LCR_API_Csv`, `LCR_API_Reconcile` and `LCR_API_InputContract`, run in LibreOffice only; the rest planned |
-| src/host/excel/ | Workbook input/output and user-interface adapters | Present from #259: `LCR_Excel_Files`, which reads a run folder, run in LibreOffice only; the rest planned |
+| src/host/excel/ | Workbook input/output and user-interface adapters | Present from #259: `LCR_Excel_Files`, which reads a run folder, `LCR_Excel_Sheets`, which writes the input sheets out as the three files, and `LCR_Excel_Layout`, their rows and columns; the rest planned |
 | tests/contract/, tests/parameters/, tests/cases/, tests/derivations/ | Synthetic contract fixtures, parameter and result examples, registered test cases and their derivation scripts | Present |
 | tests/modules/ | The prototype's self-test, `TEST_Engine` | Present: prototype (#179) |
 | tests/unit/ | Neutral test harness and its example suite, independent of workbook layout; the API suites; later the core tests | Present: harness and examples run in Excel on 2026-12-11 (#15); the API suites of #259 run in LibreOffice only |

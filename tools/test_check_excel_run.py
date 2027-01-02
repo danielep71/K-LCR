@@ -27,6 +27,7 @@ from unittest import mock
 
 import check_contract
 import check_excel_run
+import sheet_route
 from check_excel_run import EXAMPLES, components, git, git_blob, read_suite
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -156,6 +157,19 @@ def large_log() -> str:
 
 
 @functools.cache
+def sheets_log() -> str:
+    """The sheets.log of a workbook built from the template at HEAD."""
+    template = git(ROOT, "show", f"{COMMIT}:{check_excel_run.TEMPLATE}")
+    with tempfile.TemporaryDirectory() as scratch:
+        (Path(scratch) / "template.xlsx").write_bytes(template)
+        target = Path(scratch) / "template"
+        files = sheet_route.write_sheet_files(Path(scratch) / "template.xlsx", target)
+        report = check_contract.validate_run(ROOT, target)
+    records = sum(len(files[key].decode("utf-8").splitlines()) - 1 for key in ("assets", "flows"))
+    return "\n".join(folder_records(report, "template", "SHEETS", f"; records={records}")) + "\r\n"
+
+
+@functools.cache
 def head_files() -> tuple[dict[str, tuple[bytes, bool]], str]:
     """The components at HEAD and the manifest's blob id, read from Git once."""
     return (components(ROOT, COMMIT),
@@ -179,6 +193,7 @@ def build(folder: Path) -> None:
         write(folder / filename, unit_log(name))
     write(folder / "contract.log", contract_log())
     write(folder / "large.log", large_log())
+    write(folder / "sheets.log", sheets_log())
     write(folder / "host.txt", HOST)
 
 
@@ -225,6 +240,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn("invalid-fields: 12 finding(s), expected 12", evidence.contract)
         self.assertEqual(evidence.large, f"{LARGE_RECORDS} flow records validated; read 1.2 s, "
                                          "validated 345.0 s")
+        self.assertEqual(evidence.sheets, "14 records written from the sheets, as the reference")
 
     def test_no_output_of_a_run_is_not_run(self) -> None:
         for name in (*check_excel_run.RUN_OUTPUTS, "host.txt"):
@@ -413,6 +429,12 @@ class EvidenceTests(unittest.TestCase):
         self.assert_fails(lambda folder: edit(folder / "large.log", "read_ms=1200", "read_ms=1,2"),
                           "read_ms='1,2' is not a number of milliseconds")
         self.assert_fails(lambda folder: edit(folder / "large.log", "value=25", "value=24"), "large.log:")
+
+    def test_sheets_written_with_the_locale_fail(self) -> None:
+        self.assert_fails(lambda folder: edit(folder / "sheets.log", "records=14", "records=13"), "sheets.log:1:")
+        self.assert_fails(lambda folder: edit(folder / "sheets.log", "value=8000.5", "value=8000,5"),
+                          "sheets.log:")
+        self.assert_fails(lambda folder: (folder / "sheets.log").unlink(), "sheets.log: missing")
 
     def test_the_large_run_has_the_contract_maximum_by_default(self) -> None:
         with mock.patch.object(check_excel_run, "max_records", return_value=LARGE_RECORDS) as maximum:

@@ -14,8 +14,8 @@
       "reason": "1200 x 848 px preview of docs/assets/LCR-at-a-glance-A1.pdf shown in the README (#354); no text chunks; see docs/assets/README.md"
     },
     "src/workbook/LCR_Template.xlsx": {
-      "sha256": "3a26cbd3f3e9beafd1613a1637913d06711ccab932326688599b893c672dce27",
-      "reason": "Macro-free template of the prototype workbook (#179): no vbaProject, no sensitivity label, no author or dates; rebuilt by tools/build_template.py (#180), which writes the same bytes on every run and whose test compares every part with this file; see docs/PROTOTYPE.md"
+      "sha256": "8cba761a8f8d9e8693e2b820ee48aacb5d3c7f88bc4868d105548c4c04ced88e",
+      "reason": "Macro-free template of the prototype workbook (#179): no vbaProject, no sensitivity label, no author or dates; input sheets in the columns of the input contract with the synthetic run eu-valid (#259); rebuilt by tools/build_template.py (#180), which writes the same bytes on every run and whose test compares every part with this file; see docs/PROTOTYPE.md"
     }
   }
 }

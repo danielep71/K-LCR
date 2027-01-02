@@ -110,12 +110,10 @@ class PackageTests(unittest.TestCase):
 
 
 class ComparisonTests(unittest.TestCase):
-    def test_close_allows_a_relative_difference_of_one_millionth(self) -> None:
-        self.assertTrue(run_lo_test.close(1_000_000.5, 1_000_000.0))
-        self.assertFalse(run_lo_test.close(1_000_002.0, 1_000_000.0))
-
-    def test_close_refuses_a_blank_cell(self) -> None:
-        self.assertFalse(run_lo_test.close(None, 0.0))
+    def test_reconciliation_lists_item_group_and_value_in_file_order(self) -> None:
+        report = {"reconciliation": {"run": {"records": 1}, "assets": {"records": 2, "market_value": {"EUR": "5"}}}}
+        self.assertEqual(run_lo_test.reconciliation(report),
+                         [("records", "2"), ("market_value EUR", "5"), ("records", "1")])
 
     def test_the_outcome_counts_failures(self) -> None:
         outcome = run_lo_test.Outcome()

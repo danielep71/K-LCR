@@ -59,7 +59,7 @@ Option Private Module
 '   315c898 (#15)
 '
 ' UPDATED
-'   2026-12-30
+'   2027-01-02
 '-------------------------------------------------------------------------------
 
 '-------------------------------------------------------------------------------
@@ -85,7 +85,7 @@ Option Private Module
     'The files of SaveInputEvidence, removed first in the same way
     Private Const INPUT_FILES           As String = _
         "unit-api-utf8.log|unit-api-sha256.log|unit-api-contract.log|unit-api-csv.log|" & _
-        "unit-api-reconcile.log|unit-api-input-contract.log|contract.log|large.log"
+        "unit-api-reconcile.log|unit-api-input-contract.log|contract.log|large.log|sheets.log"
 
     'The unit suites of the API, in the order they run
     Private Const UNIT_SUITES           As String = _
@@ -197,14 +197,15 @@ Public Sub SaveInputEvidence( _
 '-------------------------------------------------------------------------------
 ' PURPOSE
 '   Runs the unit suites of the API and saves each log, then validates
-'   every folder of the contract tests and a large run folder from disk
-'   and saves their records
+'   every folder of the contract tests and a large run folder from disk,
+'   and the run on the workbook's input sheets, and saves their records
 '
 ' WHY THIS EXISTS
 '   The input contract requires the workbook to give the reference
 '   validator's findings, totals and fingerprint for every folder of
 '   tests/contract/, and to validate a flows.csv of 1,000,000 records with
-'   the time recorded; only a run in Excel shows both
+'   the time recorded; the sheets must become the same files under the
+'   user's locale. Only a run in Excel shows all three
 '
 ' INPUTS
 '   Folder
@@ -223,8 +224,9 @@ Public Sub SaveInputEvidence( _
 ' BEHAVIOR
 '   Removes the files an earlier run left, then writes one
 '   unit-<suite>.log per suite of UNIT_SUITES, contract.log from
-'   TEST_LCR_Host_Contract_Report and large.log from
-'   TEST_LCR_Host_Contract_LargeReport
+'   TEST_LCR_Host_Contract_Report, large.log from
+'   TEST_LCR_Host_Contract_LargeReport and sheets.log from
+'   TEST_LCR_Host_Contract_SheetsReport
 '
 ' ERROR POLICY
 '   Raises ERR_EVIDENCE_FOLDER when Folder holds no candidate.txt. An
@@ -239,7 +241,7 @@ Public Sub SaveInputEvidence( _
 '   No record holds a path: the folders are named by their last part
 '
 ' Author: Daniele Penza
-' Updated: 2026-12-30
+' Updated: 2027-01-02
 '-------------------------------------------------------------------------------
 
 '-------------------------------------------------------------------------------
@@ -268,10 +270,11 @@ Public Sub SaveInputEvidence( _
 '-------------------------------------------------------------------------------
 ' VALIDATE THE FOLDERS
 '-------------------------------------------------------------------------------
-    'Validate every contract folder, then the large folder
+    'Validate every contract folder, the large folder, then the sheets
         SaveReport "contract", ContractFolder, Folder & Separator & "contract.log"
         SaveReport "large", LargeFolder, Folder & Separator & "large.log"
-        Report "EVIDENCE=saved; files=8"
+        SaveReport "sheets", vbNullString, Folder & Separator & "sheets.log"
+        Report "EVIDENCE=saved; files=9"
 
 End Sub
 
@@ -536,15 +539,21 @@ Private Sub SaveReport( _
 '                    VALIDATE FOLDERS AND SAVE THEIR RECORDS
 '-------------------------------------------------------------------------------
 ' PURPOSE
-'   Saves to Path the records of the contract folders or of the large
-'   folder, or an ERROR record when their validation fails
+'   Saves to Path the records of the contract folders, of the large
+'   folder or of the input sheets, or an ERROR record when their
+'   validation fails
+'
+' WHY THIS EXISTS
+'   The three reports are saved in the same way, and a failure of one must
+'   not stop the others
 '
 ' INPUTS
 '   Kind
-'     "contract" for every folder under Source, "large" for Source itself
+'     "contract" for every folder under Source, "large" for Source itself,
+'     "sheets" for the workbook's input sheets
 '
 '   Source
-'     The folder to validate
+'     The folder to validate; ignored for "sheets"
 '
 '   Path
 '     The log file to write
@@ -552,21 +561,30 @@ Private Sub SaveReport( _
 ' RETURNS
 '   Nothing
 '
+' BEHAVIOR
+'   Calls the report of TEST_LCR_Host_Contract that Kind names, keeping
+'   the error that ends it, then writes the records and prints the outcome
+'
 ' ERROR POLICY
 '   An error of the validation is written as "ERROR=<Kind>; number=<n>;
 '   description=<text>" and printed; an error of WriteText propagates
+'
+' DEPENDENCIES
+'   TEST_LCR_Host_Contract, WriteText, Report
 '
 ' NOTES
 '   The description of a file error may hold a path, which the evidence
 '   check then reports
 '
 ' Author: Daniele Penza
-' Updated: 2026-12-30
+' Updated: 2027-01-02
 '-------------------------------------------------------------------------------
 
 '-------------------------------------------------------------------------------
 ' DECLARE
 '-------------------------------------------------------------------------------
+    Const PROC_NAME             As String = "TEST_LCR_Excel_Evidence.SaveReport"
+
     Dim Records                 As String       'The records, or the ERROR record
     Dim RunError                As Long         'Error of the validation; 0 for none
 
@@ -575,11 +593,14 @@ Private Sub SaveReport( _
 '-------------------------------------------------------------------------------
     'Validate, keeping the error that ends it
         On Error Resume Next
-        If Kind = "contract" Then
-            Records = TEST_LCR_Host_Contract.TEST_LCR_Host_Contract_Report(Source)
-        Else
-            Records = TEST_LCR_Host_Contract.TEST_LCR_Host_Contract_LargeReport(Source)
-        End If
+        Select Case Kind
+            Case "contract"
+                Records = TEST_LCR_Host_Contract.TEST_LCR_Host_Contract_Report(Source)
+            Case "sheets"
+                Records = TEST_LCR_Host_Contract.TEST_LCR_Host_Contract_SheetsReport()
+            Case Else
+                Records = TEST_LCR_Host_Contract.TEST_LCR_Host_Contract_LargeReport(Source)
+        End Select
         RunError = Err.Number
         If RunError <> 0 Then
             Records = "ERROR=" & Kind & "; number=" & CStr(RunError) & "; description=" & Err.Description

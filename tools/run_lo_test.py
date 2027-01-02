@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Run the prototype workbook's VBA in LibreOffice and compare it with tools/lcr_spec.py.
+"""Run the workbook's commands in LibreOffice and compare them with the reference validator.
 
 LibreOffice runs the VBA in its compatibility mode. This is a smoke test of the
-VBA logic on a second host: it is NOT evidence that the workbook compiles or
-runs in Excel, and lcr_spec.py is not an independent oracle.
+VBA on a second host: it is NOT evidence that the workbook compiles or runs in
+Excel. The reference is tools/check_contract.py, run on the files that
+tools/sheet_route.py writes from the same sheets.
 
 Usage: python tools/run_lo_test.py [test-results/K-LCR.xlsm]
 """
@@ -17,17 +18,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-import lcr_spec as spec
+import check_contract
+import sheet_route
 from build_xlsm import OUTPUT, office, pv
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT = ROOT / "test-results" / "after_run_preview.xlsx"
-FIELDS: list[str | None] = ["L1", "L1CB", "L2A", "L2B", "A1", "A1CB", "A2A", "A2B", "Excess", "Buffer",
-                            "TO", "FEI", "IHC", "IC", None, "NLO", "LCR"]
-COMPARED = [field for field in FIELDS if field is not None]
-
-Row = dict[str, Any]
-
+CONTRACT_CASES = ROOT / "tests" / "contract"
 
 class Outcome:
     """Prints each expectation and counts the failures."""
@@ -57,27 +54,6 @@ def sheet(doc: Any, name: str) -> Any:
     return doc.Sheets.getByName(name)
 
 
-def results(doc: Any) -> dict[str, Row]:
-    """The Results rows by scope."""
-    sh = sheet(doc, "Results")
-    rows: dict[str, Row] = {}
-    r = 7
-    while scope := sh.getCellByPosition(2, r - 1).getString():
-        vals: Row = {}
-        for i, field in enumerate(FIELDS):
-            if field:
-                c = sh.getCellByPosition(4 + i, r - 1)
-                vals[field] = None if c.getType().value == "EMPTY" else c.getValue()
-        vals["Status"] = sh.getCellByPosition(22, r - 1).getString()
-        vals["Lines"] = sh.getCellByPosition(3, r - 1).getString()
-        vals["Check"] = sh.getCellByPosition(25, r - 1).getString()
-        vals["XBuffer"] = sh.getCellByPosition(23, r - 1).getValue()
-        vals["XNLO"] = sh.getCellByPosition(24, r - 1).getValue()
-        rows[scope] = vals
-        r += 1
-    return rows
-
-
 def checks(doc: Any) -> list[tuple[str, ...]]:
     """The Checks rows: severity, sheet, row, reference, message, code."""
     sh = sheet(doc, "Checks")
@@ -89,89 +65,149 @@ def checks(doc: Any) -> list[tuple[str, ...]]:
     return out
 
 
-def close(got: object, expected: float) -> bool:
-    return isinstance(got, float) and abs(got - expected) <= 1e-6 * max(1.0, abs(expected))
+def findings(doc: Any) -> list[tuple[str, ...]]:
+    """The findings on Checks: the ERROR lines after the outcome line."""
+    return [c for c in checks(doc)[1:] if c[0] == "ERROR"]
 
 
-def illustrative_run(doc: Any, out: Outcome) -> None:
-    """The self-test, then a run of the demonstration data against the Python model."""
+def reference(doc: Any, scratch: Path, name: str) -> dict[str, Any]:
+    """The reference validator's report on the files written from the sheets as they are now."""
+    snapshot = scratch / (name + ".xlsx")
+    doc.storeToURL(snapshot.as_uri(), (pv("FilterName", "Calc MS Excel 2007 XML"),))
+    folder = scratch / name
+    sheet_route.write_sheet_files(snapshot, folder)
+    return check_contract.validate_run(ROOT, folder)
+
+
+def compare(doc: Any, out: Outcome, label: str, report: dict[str, Any]) -> None:
+    """The Checks of the workbook against the reference: outcome, fingerprint, codes and totals."""
+    found = checks(doc)
+    status = "PASS" if report["status"] == "pass" else "FAIL"
+    out.expect(f"{label}: outcome {status}", bool(found) and f": {status}," in found[0][4], found[:1])
+    out.expect(f"{label}: fingerprint", bool(found) and found[0][3] == "fingerprint " + report["fingerprint"],
+               (found[:1], report["fingerprint"]))
+    digests = [c[4] for c in found if c[5] == "DIGEST"]
+    expected = [(report["files"].get(f) or {}).get("sha256") or "" for f in ("run", "assets", "flows")]
+    out.expect(f"{label}: file digests", digests == expected, (digests, expected))
+    codes = sorted(c[5] for c in findings(doc))
+    want = sorted(f["code"] for f in report["findings"])
+    out.expect(f"{label}: {len(want)} finding(s) as the reference", codes == want, (codes, want))
+    totals = [(c[3], c[4]) for c in found if c[5] == "RECONCILIATION"]
+    want_totals = reconciliation(report)
+    out.expect(f"{label}: {len(want_totals)} reconciliation total(s) as the reference", totals == want_totals,
+               (totals, want_totals))
+
+
+def reconciliation(report: dict[str, Any]) -> list[tuple[str, str]]:
+    """The reconciliation of a report as Checks shows it: item and group, then the value."""
+    rows: list[tuple[str, str]] = []
+    for file in ("assets", "flows", "run"):
+        for item, value in (report["reconciliation"].get(file) or {}).items():
+            groups = value.items() if isinstance(value, dict) else [("", value)]
+            rows += [((item + " " + group).strip(), str(total)) for group, total in groups]
+    return rows
+
+
+# Values a cell can hold and their text. 1/3 is left out: LibreOffice's Str$ writes 14 significant digits
+# of it where Excel's writes 15, so it would test the host, not the VBA.
+CELL_VALUES: list[object] = [1250.0, 8000.5, 0.5, 1e16, 1.5e-7, -2.5, 123456789012345.0, 0.1 + 0.2, 0.0, 1e15,
+                             12.34, 25000.25, -0.000123, 2.0**53, " a;b ", "", True, False]
+
+
+def cell_texts(doc: Any, out: Outcome) -> None:
+    """The VBA writes each cell value as tools/sheet_route.py does."""
+    for value in CELL_VALUES:
+        got = call(doc, "LCR_Excel_Sheets", "LCR_Excel_Sheets_CellText", (value,))
+        want = sheet_route.cell_text(value)
+        out.expect(f"cell text of {value!r}: {want!r}", got == want, got)
+
+
+def template_sheets(doc: Any, out: Outcome, scratch: Path) -> None:
+    """The synthetic run on the sheets is accepted, as the reference accepts it."""
     report = call(doc, "TEST_Engine", "SelfTestReport")
     out.expect("engine self-test: " + report.splitlines()[0], report.startswith("PASS"), report)
-    print("  summary:", call(doc, "M_Main", "AutomationRun"))
-    got = results(doc)
-    out.expect("scopes EUR, USD, TOTAL", list(got) == ["EUR", "USD", "TOTAL"], list(got))
-    for scope, expected in spec.compute().items():
-        g = got.get(scope, {})
-        mismatches = 0
-        for field in COMPARED:
-            rv = expected[field]
-            if rv is None or not close(g.get(field), rv):
-                mismatches += 1
-                out.expect(f"{scope} {field}", False, f"got {g.get(field)}, expected {rv}")
-        out.expect(f"{scope}: {len(COMPARED)} values match the Python model (LCR {(g.get('LCR') or 0):.4%})",
-                   mismatches == 0)
-        out.expect(f"{scope}: formula check {g.get('Check')}", g.get("Check") == "OK",
-                   f"X={g.get('XBuffer')} Y={g.get('XNLO')}")
-        out.expect(f"{scope}: status VALID", g.get("Status") == "VALID", g.get("Status"))
-    lines = sheet(doc, "LineCalc")
-    n = len(spec.HQLA) + len(spec.OUTFLOWS) + len(spec.INFLOWS)
-    out.expect(f"LineCalc has {n} lines", lines.getCellByPosition(4, 5 + n - 1).getString() != ""
-               and lines.getCellByPosition(4, 5 + n).getString() == "")
-    found = checks(doc)
-    out.expect("no ERROR on the illustrative run", not any(c[0] == "ERROR" for c in found), found)
-    report = call(doc, "TEST_Engine", "SelfTestReport")
-    out.expect("self-test after run (incl. Results formula check): " + report.splitlines()[0],
-               report.startswith("PASS"), report)
+    summary = call(doc, "M_Main", "AutomationValidate")
+    print("  summary:", summary)
+    expected = reference(doc, scratch, "template")
+    out.expect("reference accepts the template sheets", expected["status"] == "pass", expected["findings"])
+    out.expect("validate of the template passes", ": PASS," in summary, summary)
+    compare(doc, out, "template", expected)
     SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
     doc.storeToURL(SNAPSHOT.as_uri(), (pv("FilterName", "Calc MS Excel 2007 XML"),))
 
 
-def rejected_lines(doc: Any, out: Outcome) -> None:
-    """Invalid category, duplicate identifier, text amount and unknown currency."""
+def injected_errors(doc: Any, out: Outcome, scratch: Path) -> None:
+    """Errors on each input sheet are found and placed on their sheet and row."""
+    run = sheet(doc, "Run")
+    run.getCellRangeByName("E10").setString("2026-02-30")            # reporting_date
     hq = sheet(doc, "HQLA")
-    hq.getCellRangeByName("C21").setString("H099")
-    hq.getCellRangeByName("D21").setString("Bad category")
-    hq.getCellRangeByName("E21").setString("OUT_FIN")
-    hq.getCellRangeByName("F21").setString("EUR")
-    hq.getCellRangeByName("G21").setValue(1000)
+    hq.getCellRangeByName("C9").setString("A001")                    # duplicate asset_id
+    hq.getCellRangeByName("D9").setString("EU-A-L1-COINS-BANKNOTES")
+    hq.getCellRangeByName("E9").setString("1,5")                     # comma amount
+    hq.getCellRangeByName("F9").setString("EUR")
+    hq.getCellRangeByName("G9").setString("Y")
     of = sheet(doc, "Outflows")
-    of.getCellRangeByName("C26").setString("O001")
-    of.getCellRangeByName("E26").setString("OUT_RET_OTHER")
-    of.getCellRangeByName("F26").setString("EUR")
-    of.getCellRangeByName("G26").setString("1000")
-    inf = sheet(doc, "Inflows")
-    inf.getCellRangeByName("C14").setString("I099")
-    inf.getCellRangeByName("E14").setString("IN_FIN")
-    inf.getCellRangeByName("F14").setString("SEK")
-    inf.getCellRangeByName("G14").setValue(500)
-    print("  summary:", call(doc, "M_Main", "AutomationRun"))
-    got = results(doc)
-    codes = sorted({c[5] for c in checks(doc) if c[0] == "ERROR"})
-    out.expect("errors LCR-L002, L004, L005, L006 reported",
-               {"LCR-L002", "LCR-L004", "LCR-L005", "LCR-L006"} <= set(codes), codes)
-    out.expect("EUR withheld (INCOMPLETE)", got["EUR"]["Status"].startswith("INCOMPLETE: 2 of"),
-               got["EUR"]["Status"])
-    out.expect("EUR LCR blank when withheld", got["EUR"]["LCR"] is None, got["EUR"]["LCR"])
-    out.expect("USD unaffected (VALID)", got["USD"]["Status"] == "VALID", got["USD"]["Status"])
-    out.expect("TOTAL withheld, 3 rejected", got["TOTAL"]["Status"].startswith("INCOMPLETE: 3 of"),
-               got["TOTAL"]["Status"])
-    out.expect("formula check n/a when withheld", got["EUR"]["Check"] == "n/a", got["EUR"]["Check"])
-
-
-def validate_and_stop(doc: Any, out: Outcome) -> None:
-    """Validate only leaves Results alone; a parameter error stops the run."""
-    before = sheet(doc, "Results").getCellRangeByName("C5").getString()
+    of.getCellRangeByName("E6").setValue(-5)                         # negative amount
     summary = call(doc, "M_Main", "AutomationValidate")
     print("  summary:", summary)
-    out.expect("validate leaves Results unchanged",
-               sheet(doc, "Results").getCellRangeByName("C5").getString() == before)
-    out.expect("validate reports 4 errors", " 4 error(s)" in summary, summary)
-    sheet(doc, "Params").getCellRangeByName("E7").setString("XXX")
+    expected = reference(doc, scratch, "injected")
+    compare(doc, out, "injected errors", expected)
+    placed = {(c[1], c[2], c[3]) for c in findings(doc)}
+    out.expect("reporting_date placed on Run row 10", ("Run", "10", "reporting_date") in placed, placed)
+    out.expect("amount placed on HQLA row 9", ("HQLA", "9", "market_value") in placed, placed)
+    out.expect("asset_id placed on HQLA row 9", ("HQLA", "9", "asset_id") in placed, placed)
+    out.expect("amount placed on Outflows row 6", ("Outflows", "6", "amount") in placed, placed)
+    out.expect("Results empty after a validation", sheet(doc, "Results").getCellRangeByName("C7").getString() == "")
+
+
+def currency_format(doc: Any, out: Outcome, scratch: Path) -> None:
+    """An amount formatted as currency keeps every digit, as the cell stores it. LibreOffice gives such a
+    cell as a Double, so this checks the outcome; the Value2 path for Excel's Currency runs only in Excel."""
+    hq = sheet(doc, "HQLA")
+    cell = hq.getCellRangeByName("E5")
+    cell.setValue(1250.123456)
+    locale = cell.CharLocale
+    cell.NumberFormat = doc.getNumberFormats().getStandardFormat(8, locale)   # NumberFormat.CURRENCY
+    summary = call(doc, "M_Main", "AutomationValidate")
+    print("  summary:", summary)
+    expected = reference(doc, scratch, "currency")
+    compare(doc, out, "currency-formatted amount", expected)
+    totals = dict(reconciliation(expected))
+    out.expect("currency-formatted amount summed with every digit",
+               any(value.endswith(".123456") or ".123456" in value for value in totals.values()), totals)
+
+
+def headerless_sheet(doc: Any, out: Outcome, scratch: Path) -> None:
+    """A flow sheet whose header row is cleared gives no record, and the validation still ends on Checks."""
+    sheet(doc, "Inflows").getCellRangeByName("C4:I4").clearContents(1 | 4)   # VALUE, STRING
+    summary = call(doc, "M_Main", "AutomationValidate")
+    print("  summary:", summary)
+    out.expect("headerless Inflows: the validation ends", summary.startswith("Validation of the sheets:"), summary)
+    compare(doc, out, "headerless Inflows", reference(doc, scratch, "headerless"))
+
+
+def run_stopped(doc: Any, out: Outcome) -> None:
+    """Run LCR validates, then stops: nothing is calculated until #257."""
     summary = call(doc, "M_Main", "AutomationRun")
     print("  summary:", summary)
-    out.expect("unknown reporting ccy stops the run", summary.startswith("Run stopped"), summary)
-    out.expect("Results empty after a stopped run",
-               sheet(doc, "Results").getCellRangeByName("C7").getString() == "")
+    out.expect("Run LCR stops", summary.startswith("Run stopped.") and "#257" in summary, summary)
+    out.expect("Results empty after Run LCR", sheet(doc, "Results").getCellRangeByName("C7").getString() == "")
+    out.expect("LineCalc empty after Run LCR", sheet(doc, "LineCalc").getCellRangeByName("C6").getString() == "")
+    out.expect("Run LCR writes the findings", len(findings(doc)) > 0, checks(doc)[:2])
+
+
+def folder_route(doc: Any, out: Outcome) -> None:
+    """Validate folder: each contract folder gives the findings of expected.json, placed by file and line."""
+    for case in ("eu-valid", "invalid-fields", "missing-file"):
+        folder = CONTRACT_CASES / case
+        report = check_contract.validate_run(ROOT, folder)
+        summary = call(doc, "M_Main", "AutomationValidateFolder", (str(folder),))
+        print(f"  {case}:", summary)
+        compare(doc, out, f"folder {case}", report)
+        placed = sorted((c[1], c[2], c[3], c[5]) for c in findings(doc))
+        want = sorted((f["file"] + ".csv", str(f["line"]) if f["line"] else "", f["column"] or "", f["code"])
+                      for f in report["findings"])
+        out.expect(f"folder {case}: findings by file and line", placed == want, (placed, want))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -184,9 +220,13 @@ def main(argv: list[str] | None = None) -> int:
         desktop = ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
         doc = desktop.loadComponentFromURL(work.as_uri(), "_blank", 0,
                                            (pv("Hidden", True), pv("MacroExecutionMode", 4)))
-        illustrative_run(doc, out)
-        rejected_lines(doc, out)
-        validate_and_stop(doc, out)
+        cell_texts(doc, out)
+        template_sheets(doc, out, Path(scratch))
+        injected_errors(doc, out, Path(scratch))
+        run_stopped(doc, out)
+        currency_format(doc, out, Path(scratch))
+        headerless_sheet(doc, out, Path(scratch))
+        folder_route(doc, out)
         doc.close(True)
     print("\n" + out.summary())
     return 1 if out.failures else 0
