@@ -160,6 +160,23 @@ def injected_errors(doc: Any, out: Outcome, scratch: Path) -> None:
     out.expect("Results empty after a validation", sheet(doc, "Results").getCellRangeByName("C7").getString() == "")
 
 
+def currency_format(doc: Any, out: Outcome, scratch: Path) -> None:
+    """An amount formatted as currency keeps every digit, as the cell stores it. LibreOffice gives such a
+    cell as a Double, so this checks the outcome; the Value2 path for Excel's Currency runs only in Excel."""
+    hq = sheet(doc, "HQLA")
+    cell = hq.getCellRangeByName("E5")
+    cell.setValue(1250.123456)
+    locale = cell.CharLocale
+    cell.NumberFormat = doc.getNumberFormats().getStandardFormat(8, locale)   # NumberFormat.CURRENCY
+    summary = call(doc, "M_Main", "AutomationValidate")
+    print("  summary:", summary)
+    expected = reference(doc, scratch, "currency")
+    compare(doc, out, "currency-formatted amount", expected)
+    totals = dict(reconciliation(expected))
+    out.expect("currency-formatted amount summed with every digit",
+               any(value.endswith(".123456") or ".123456" in value for value in totals.values()), totals)
+
+
 def run_stopped(doc: Any, out: Outcome) -> None:
     """Run LCR validates, then stops: nothing is calculated until #257."""
     summary = call(doc, "M_Main", "AutomationRun")
@@ -198,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         template_sheets(doc, out, Path(scratch))
         injected_errors(doc, out, Path(scratch))
         run_stopped(doc, out)
+        currency_format(doc, out, Path(scratch))
         folder_route(doc, out)
         doc.close(True)
     print("\n" + out.summary())

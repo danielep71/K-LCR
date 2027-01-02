@@ -51,7 +51,10 @@ Option Private Module
 '   empty cell as an empty field, which the contract reads as missing. A
 '   row whose cells are all empty is not a record. Fields are separated
 '   by ";", quoted only when they hold ";", a quote or a line break, and
-'   records end with LF, as in the files of tests/contract
+'   records end with LF, as in the files of tests/contract. A cell that
+'   Range.Value gives as a Currency, because it is formatted as currency
+'   or accounting, is read again with Range.Value2, which keeps every
+'   digit; dates are read with Range.Value, which gives them as dates
 '
 ' UPDATED
 '   2027-01-02
@@ -419,6 +422,7 @@ Private Function LCR_Excel_Sheets_RunText( _
     Dim FieldIndex              As Long         'Field being written
     Dim HeaderFields()          As String       'Names, quoted when needed
     Dim ValueFields()           As String       'Values, quoted when needed
+    Dim CellValue               As Variant      'Value of one cell
 
 '-------------------------------------------------------------------------------
 ' FIND THE FIELDS
@@ -447,8 +451,11 @@ Private Function LCR_Excel_Sheets_RunText( _
                 RunFields(FieldIndex) = LCR_Excel_Sheets_CellText( _
                     Sheet.Cells(RunRows(FieldIndex), LCR_RUN_NAME_COL).Value)
                 HeaderFields(FieldIndex) = LCR_Excel_Sheets_CsvField(RunFields(FieldIndex))
-                ValueFields(FieldIndex) = LCR_Excel_Sheets_CsvField(LCR_Excel_Sheets_CellText( _
-                    Sheet.Cells(RunRows(FieldIndex), LCR_RUN_VALUE_COL).Value))
+                CellValue = Sheet.Cells(RunRows(FieldIndex), LCR_RUN_VALUE_COL).Value
+                If VarType(CellValue) = vbCurrency Then
+                    CellValue = Sheet.Cells(RunRows(FieldIndex), LCR_RUN_VALUE_COL).Value2
+                End If
+                ValueFields(FieldIndex) = LCR_Excel_Sheets_CsvField(LCR_Excel_Sheets_CellText(CellValue))
             Next FieldIndex
             LCR_Excel_Sheets_RunText = Join(HeaderFields, FIELD_SEPARATOR) & vbLf & _
                 Join(ValueFields, FIELD_SEPARATOR) & vbLf
@@ -552,6 +559,8 @@ Private Function LCR_Excel_Sheets_TableText( _
     Dim Offset                  As Long         'Sheet column, from 1 at the first column
     Dim HeaderName              As String       'Name in one header cell
     Dim Values                  As Variant      'Values of one sheet
+    Dim ExactValues()           As Variant      'Value2 of a sheet column read for a Currency, by offset
+    Dim CellValue               As Variant      'Value of one cell
     Dim RowIndex                As Long         'Row of Values being written
     Dim Fields()                As String       'Fields of one record
     Dim HasValue                As Boolean      'True when the row holds a value
@@ -579,7 +588,7 @@ Private Function LCR_Excel_Sheets_TableText( _
             End If
             If LastCols(SheetIndex) >= LCR_INPUT_FIRST_COL Then
                 Headers(SheetIndex) = LCR_Excel_Sheets_Block(Sheet, LCR_INPUT_HEADER_ROW, LCR_INPUT_HEADER_ROW, _
-                    LastCols(SheetIndex))
+                    LCR_INPUT_FIRST_COL, LastCols(SheetIndex), False)
                 Offset = LastCols(SheetIndex) - LCR_INPUT_FIRST_COL + 1
                 Do While Offset > 0
                     If Len(LCR_Excel_Sheets_CellText(Headers(SheetIndex)(1, Offset))) > 0 Then Exit Do
@@ -658,13 +667,23 @@ Private Function LCR_Excel_Sheets_TableText( _
             If LastRows(SheetIndex) >= LCR_INPUT_FIRST_ROW And ColumnCount > 0 Then
                 Set Sheet = LCR_Excel_Sheets_GetSheet(SheetNames(SheetIndex))
                 Values = LCR_Excel_Sheets_Block(Sheet, LCR_INPUT_FIRST_ROW, LastRows(SheetIndex), _
-                    LastCols(SheetIndex))
+                    LCR_INPUT_FIRST_COL, LastCols(SheetIndex), False)
+                ReDim ExactValues(1 To LastCols(SheetIndex) - LCR_INPUT_FIRST_COL + 1)
                 For RowIndex = 1 To LastRows(SheetIndex) - LCR_INPUT_FIRST_ROW + 1
                     HasValue = False
                     For ColumnIndex = 1 To ColumnCount
                         Offset = ColumnSources(ColumnIndex, SheetIndex)
                         If Offset > 0 Then
-                            Fields(ColumnIndex) = LCR_Excel_Sheets_CellText(Values(RowIndex, Offset))
+                            CellValue = Values(RowIndex, Offset)
+                            If VarType(CellValue) = vbCurrency Then
+                                If IsEmpty(ExactValues(Offset)) Then
+                                    ExactValues(Offset) = LCR_Excel_Sheets_Block(Sheet, LCR_INPUT_FIRST_ROW, _
+                                        LastRows(SheetIndex), LCR_INPUT_FIRST_COL + Offset - 1, _
+                                        LCR_INPUT_FIRST_COL + Offset - 1, True)
+                                End If
+                                CellValue = ExactValues(Offset)(RowIndex, 1)
+                            End If
+                            Fields(ColumnIndex) = LCR_Excel_Sheets_CellText(CellValue)
                             If Len(Fields(ColumnIndex)) > 0 Then
                                 HasValue = True
                             End If
@@ -711,18 +730,59 @@ Private Function LCR_Excel_Sheets_Block( _
     ByVal Sheet As Worksheet, _
     ByVal FirstRow As Long, _
     ByVal LastRow As Long, _
-    ByVal LastCol As Long) As Variant
+    ByVal FirstCol As Long, _
+    ByVal LastCol As Long, _
+    ByVal Exact As Boolean) As Variant
 '
 '-------------------------------------------------------------------------------
 '                          READ A BLOCK OF CELL VALUES
 '-------------------------------------------------------------------------------
 ' PURPOSE
-'   Returns the values of the rows FirstRow to LastRow, from the first
-'   input column to LastCol, as a two-dimensional array from (1, 1)
+'   Returns the values of the rows FirstRow to LastRow and the columns
+'   FirstCol to LastCol as a two-dimensional array from (1, 1): Range.Value,
+'   or Range.Value2 when Exact is True
 '
 ' WHY THIS EXISTS
 '   One read of a block is much faster than one read per cell, and
-'   Range.Value gives a single value, not an array, for a single cell
+'   Range.Value gives a single value, not an array, for a single cell.
+'   Range.Value gives a cell formatted as currency as a Currency, rounded
+'   to four decimals; Range.Value2 gives its Double
+'
+' INPUTS
+'   Sheet
+'     The sheet read
+'
+'   FirstRow
+'     The first row of the block
+'
+'   LastRow
+'     The last row, not above FirstRow
+'
+'   FirstCol
+'     The first column of the block
+'
+'   LastCol
+'     The last column, not left of FirstCol
+'
+'   Exact
+'     True for Range.Value2, False for Range.Value
+'
+' RETURNS
+'   The values, from (1, 1), one row per sheet row
+'
+' BEHAVIOR
+'   Reads a single cell into a one-element array and any other block in
+'   one call
+'
+' ERROR POLICY
+'   Errors of the object model propagate
+'
+' DEPENDENCIES
+'   None
+'
+' NOTES
+'   Range.Value2 gives a date as its serial number, so it is read only for
+'   a column where Range.Value gave a Currency
 '
 ' Author: Daniele Penza
 ' Updated: 2027-01-02
@@ -731,20 +791,30 @@ Private Function LCR_Excel_Sheets_Block( _
 '-------------------------------------------------------------------------------
 ' DECLARE
 '-------------------------------------------------------------------------------
+    Const PROC_NAME As String = "LCR_Excel_Sheets.LCR_Excel_Sheets_Block"
+
+    Dim Block       As Range    'The cells read
     Dim OneCell()   As Variant  'The array of a single cell
 
 '-------------------------------------------------------------------------------
 ' READ
 '-------------------------------------------------------------------------------
     'Read a single cell into a one-element array, any other block at once
-        If FirstRow = LastRow And LastCol = LCR_INPUT_FIRST_COL Then
+        Set Block = Sheet.Range(Sheet.Cells(FirstRow, FirstCol), Sheet.Cells(LastRow, LastCol))
+        If FirstRow = LastRow And FirstCol = LastCol Then
             ReDim OneCell(1 To 1, 1 To 1)
-            OneCell(1, 1) = Sheet.Cells(FirstRow, LCR_INPUT_FIRST_COL).Value
+            If Exact Then
+                OneCell(1, 1) = Block.Value2
+            Else
+                OneCell(1, 1) = Block.Value
+            End If
             LCR_Excel_Sheets_Block = OneCell
+        ElseIf Exact Then
+            LCR_Excel_Sheets_Block = Block.Value2
         Else
-            LCR_Excel_Sheets_Block = Sheet.Range(Sheet.Cells(FirstRow, LCR_INPUT_FIRST_COL), _
-                Sheet.Cells(LastRow, LastCol)).Value
+            LCR_Excel_Sheets_Block = Block.Value
         End If
+        Set Block = Nothing
 
 End Function
 
