@@ -138,6 +138,21 @@ It is not a gate of `check.py`: it needs a run recorded on Windows Excel
 complete synthetic folder and on one change per rule; those logs are written
 from the documented outcomes of the harness, not recorded in Excel.
 
+`Run-KLCR-PrototypeRun.ps1` records the prototype's own calculation in Excel
+at `8e6af0c`, the last commit that holds it, from outside the workbook (#255),
+and `check_prototype_run.py` compares the log with `compute()` of
+`lcr_spec.py` at that commit: the figures of `Results`, the rows of
+`LineCalc`, the self-tests, the cases N1 to N6, the four buttons and the Excel
+state around every step
+([INSTALLATION.md](../INSTALLATION.md#prototype-run)). It is consistency with
+the prototype's own model, not validation, and not a gate of `check.py`.
+`test_check_prototype_run.py`, in `tool-tests`, checks it on a synthetic log
+and on one change per rule; no test runs the script.
+
+```sh
+python tools/check_prototype_run.py test-results/prototype-run/prototype-run.log
+```
+
 ## 🗂️ Issue triage
 
 `check_issues.py` applies the issue rules of

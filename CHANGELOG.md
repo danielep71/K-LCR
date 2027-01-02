@@ -159,6 +159,13 @@ Use only the categories an entry needs.
   unattended forms of **Validate inputs**, **Run LCR** and **Validate folder**,
   called in the same workbook, gave the reference's outcomes and fingerprints;
   **Clear outputs** and the folder dialog have not been run in Excel (#259).
+- Tooling: `tools/Run-KLCR-PrototypeRun.ps1` records the prototype's own
+  calculation in Excel at `8e6af0c`, the last commit on which it calculates:
+  both self-tests, every figure of the demonstration data, six cases with an
+  input error, a stop or a clear, and the text of the four buttons' messages.
+  `tools/check_prototype_run.py` compares the log with `compute()` of
+  `tools/lcr_spec.py` at the same commit, which is consistency with the
+  prototype's own model, not validation (#255).
 
 ### Changed
 
