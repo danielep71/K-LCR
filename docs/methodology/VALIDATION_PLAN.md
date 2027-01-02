@@ -48,6 +48,7 @@ Status: `registered` (in `tests/cases/`) or `planned`.
 | `PC-19` | boundary | REQ-20 | Each additional-outflow, facility and other contingent category, with its parameter | planned |
 | `illustrative-eu-input-totals` | nominal | — | EU only. Format example: synthetic input totals from a derivation script | registered |
 | `illustrative-eu-rejected-input` | invalid-input | — | EU only. Format example: a negative amount rejected by the input contract | registered |
+| `illustrative-eu-numerics` | boundary | — | EU only. Ties and boundaries of the [numerical policy](NUMERICS.md), with an illustrative factor and limits | registered |
 
 Requirements with no planned case, and why:
 

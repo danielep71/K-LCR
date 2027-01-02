@@ -72,6 +72,11 @@ behavior; fixture or workbook state is not evidence of a regulatory source.
   `Decimal` or implicit `Variant` conversion for regulatory arithmetic without
   a reviewed, tested exception; their precision and conversion behavior must
   be justified for that field.
+- The LCR calculation is such an exception, decided on 2027-01-02 (#262):
+  amounts are summed exactly as decimal text, and every product, limit and
+  quotient that follows uses `Decimal`, made only by `CDec`. The
+  [numerical policy](methodology/NUMERICS.md) gives the rules for precision,
+  comparison, rounding and locale; `Double` stays for anything else.
 - Use `Double` for rates, factors and proportions as decimals (`0.05` means
   5%), and state valid domains. Use `Long` for counts and indexes, `Boolean`
   for flags, `Date` for dates and `String` for identifiers and version keys.

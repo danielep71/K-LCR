@@ -1,0 +1,271 @@
+{
+ "schema": "klcr-test-expected",
+ "expected_version": 1,
+ "case": "illustrative-eu-numerics",
+ "outputs": [
+  {
+   "quantity": "input_status",
+   "text": "pass",
+   "reference": {
+    "class": "contract",
+    "source": "docs/methodology/data-contract.json",
+    "locator": "findings",
+    "derivation": "The inputs follow every rule of the input contract.",
+    "script": null,
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "input_findings",
+   "text": "",
+   "reference": {
+    "class": "contract",
+    "source": "docs/methodology/data-contract.json",
+    "locator": "findings",
+    "derivation": "No finding is expected.",
+    "script": null,
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_tiea_outflows",
+   "value": "0.13",
+   "unit": "EUR",
+   "tolerance": {
+    "absolute": "0",
+    "relative": "0"
+   },
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "1.25 x 0.1 = 0.125, a tie: half-up gives 0.13, half-even would give 0.12.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_tieb_outflows",
+   "value": "0.14",
+   "unit": "EUR",
+   "tolerance": {
+    "absolute": "0",
+    "relative": "0"
+   },
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "1.35 x 0.1 = 0.135, a tie: 0.14 with either rule.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_tiec_outflows",
+   "value": "1.01",
+   "unit": "EUR",
+   "tolerance": {
+    "absolute": "0",
+    "relative": "0"
+   },
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "10.05 x 0.1 = 1.005, a tie: half-up gives 1.01, although the nearest Double lies below the tie.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_tied_outflows",
+   "value": "0.12",
+   "unit": "EUR",
+   "tolerance": {
+    "absolute": "0",
+    "relative": "0"
+   },
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "1.24 x 0.1 = 0.124, just below a tie.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_rtie_ratio",
+   "value": "1.000001",
+   "unit": "1",
+   "tolerance": {
+    "absolute": "0",
+    "relative": "0"
+   },
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "2.000001 / 2 = 1.0000005, a tie at the sixth decimal: half-up gives 1.000001.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_min_ratio",
+   "value": "1.000000",
+   "unit": "1",
+   "tolerance": {
+    "absolute": "0",
+    "relative": "0"
+   },
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "0.30 / (3 x 1.00 x 0.1) = 1 exactly.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_min_below_minimum",
+   "text": "no",
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "The ratio is exactly the minimum, so it meets it. In Double the three products add up to 0.30000000000000004 and the ratio falls below 1.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_low_ratio",
+   "value": "1.000000",
+   "unit": "1",
+   "tolerance": {
+    "absolute": "0",
+    "relative": "0"
+   },
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "9999996 / 10000000 = 0.9999996, reported as 1.000000.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_low_below_minimum",
+   "text": "yes",
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "The comparison uses the exact figures: 9999996 is less than 10000000.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_zero_ratio",
+   "text": "none",
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "Net outflows are exactly zero, so no ratio is given.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_cap_binds",
+   "text": "no",
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "Inflows of 0.225 equal 0.75 x 0.3: the cap is reached and takes nothing away.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_cap_net_outflows",
+   "value": "0.08",
+   "unit": "EUR",
+   "tolerance": {
+    "absolute": "0",
+    "relative": "0"
+   },
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "0.3 - 0.225 = 0.075, a tie: half-up gives 0.08.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_share_exceeds_limit",
+   "text": "no",
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "0.45 equals 0.15 x 3.00: the limit is reached, not exceeded. In Double 0.15 x 3 is 0.44999999999999996 and the limit would seem exceeded.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  },
+  {
+   "quantity": "illustrative_over_exceeds_limit",
+   "text": "yes",
+   "reference": {
+    "class": "illustrative",
+    "source": null,
+    "locator": null,
+    "derivation": "0.46 is more than 0.15 x 3.01 = 0.4515.",
+    "script": "tests/derivations/illustrative_numerics.py",
+    "derived_by": "Daniele Penza",
+    "reviewed_by": null,
+    "date": "2027-01-02"
+   }
+  }
+ ]
+}
